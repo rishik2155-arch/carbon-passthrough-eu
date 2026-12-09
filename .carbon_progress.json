@@ -1,0 +1,41 @@
+{
+  "start_date": "2026-12-10",
+  "stages": {
+    "init": {
+      "status": "done",
+      "substeps": {
+        "setup": "2026-12-10T01:43:09"
+      }
+    },
+    "download": {
+      "status": "pending",
+      "substeps": {}
+    },
+    "clean": {
+      "status": "pending",
+      "substeps": {}
+    },
+    "build": {
+      "status": "pending",
+      "substeps": {}
+    },
+    "replicate": {
+      "status": "pending",
+      "substeps": {}
+    },
+    "extend": {
+      "status": "pending",
+      "substeps": {}
+    },
+    "finalize": {
+      "status": "pending",
+      "substeps": {}
+    }
+  },
+  "last_finished": {
+    "stage": "init",
+    "substep": "setup",
+    "at": 1796847189.071855,
+    "commit": "Initialise DVC and data folders"
+  }
+}
