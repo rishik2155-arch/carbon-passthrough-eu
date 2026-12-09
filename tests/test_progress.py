@@ -1,0 +1,39 @@
+from datetime import date, timedelta
+
+from carbon.stages import STAGES
+from carbon.utils import (
+    STAGE_ORDER,
+    load_config,
+    new_progress,
+    planned_day_of_substep,
+    planned_substeps_of_stage,
+    project_day,
+)
+
+
+def test_project_day_counts_from_start():
+    progress = new_progress()
+    assert project_day(progress) == 1
+
+    progress["start_date"] = (date.today() - timedelta(days=4)).isoformat()
+    assert project_day(progress) == 5
+
+
+def test_written_stages_match_the_plan():
+    config = load_config()
+    for stage in STAGE_ORDER:
+        module = STAGES[stage]
+        if module is None:
+            continue
+        written = [substep.name for substep in module.SUBSTEPS]
+        assert written == planned_substeps_of_stage(config, stage)
+
+
+def test_plan_days_follow_stage_order():
+    config = load_config()
+    last_day = 0
+    for stage in STAGE_ORDER:
+        for name in planned_substeps_of_stage(config, stage):
+            day = planned_day_of_substep(config, stage, name)
+            assert day >= last_day
+            last_day = day
