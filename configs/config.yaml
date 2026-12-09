@@ -1,0 +1,131 @@
+# Carbon cost pass-through in European power prices (DE, ES, PL, 2019-2026)
+
+project:
+  title: "Carbon cost pass-through in European power prices"
+  question: >
+    When the EUA price rises by 1 EUR/t, how much do hourly day-ahead power
+    prices rise in Germany, Spain and Poland, and does it depend on which
+    technology sets the price?
+  anchor_papers:
+    - "Fabra and Reguant (2014), Pass-Through of Emissions Costs in Electricity Markets, AER 104(9)"
+    - "Hintermann (2016), Pass-Through of CO2 Emission Costs to Hourly Electricity Prices in Germany, JAERE 3(4)"
+    - "Abrell and Zaklan (2026), WWZ Working Paper 2026/04"
+  benchmark_beta: [0.84, 1.0]
+
+# ENTSO-E bidding zone codes (entsoe-py names)
+countries: [DE_LU, ES, PL]
+
+neighbours:
+  DE_LU: [FR, NL, AT, PL, CZ, DK_1]
+  ES: [FR, PT]
+  PL: [DE_LU, CZ, SK, LT]
+
+period:
+  start: "2019-01-01"
+  end: "2026-11-30"
+
+timezone: UTC
+
+# Pre-specified break dates (not chosen from the data)
+breaks:
+  msr_start: "2019-01-01"
+  phase4_start: "2021-01-01"
+  crisis_start: "2021-08-01"
+  crisis_end: "2022-12-31"
+  iberian_cap_start: "2022-06-15"
+  iberian_cap_end: "2023-12-31"
+  quarter_hour_day_ahead: "2025-10-01"
+  cbam_definitive: "2026-01-01"
+
+periods:
+  pre_crisis: ["2019-01-01", "2021-07-31"]
+  crisis: ["2021-08-01", "2022-12-31"]
+  normalisation: ["2023-01-01", "2023-12-31"]
+  recent: ["2024-01-01", "2026-11-30"]
+
+# Heat rate in MWh fuel per MWh electricity, fuel emission factor in tCO2 per MWh fuel.
+# Plant emission intensity e = heat_rate * fuel_emission_factor (tCO2/MWh_el).
+# Fuel factors follow IPCC defaults: lignite 101, hard coal 94.6, gas 56.1, oil 77.4 tCO2/TJ.
+technologies:
+  lignite:   {heat_rate: 2.70, fuel_emission_factor: 0.364, fuel: lignite}
+  hard_coal: {heat_rate: 2.50, fuel_emission_factor: 0.341, fuel: coal}
+  ccgt:      {heat_rate: 1.85, fuel_emission_factor: 0.202, fuel: gas}
+  ocgt:      {heat_rate: 2.70, fuel_emission_factor: 0.202, fuel: gas}
+  oil:       {heat_rate: 2.90, fuel_emission_factor: 0.279, fuel: oil}
+  nuclear:   {heat_rate: 0.0,  fuel_emission_factor: 0.0,   fuel: none}
+  renewable: {heat_rate: 0.0,  fuel_emission_factor: 0.0,   fuel: none}
+  hydro:     {heat_rate: 0.0,  fuel_emission_factor: 0.0,   fuel: none}
+
+# Data rules
+lags:
+  eua_days: 1
+  fuel_days: 1
+
+sources:
+  entsoe: "https://transparency.entsoe.eu (token in .env as ENTSOE_API_KEY)"
+  eua: "https://public.eex-group.com/eex/eua-auction-report/emission-spot-primary-market-auction-report-{year}-data.xlsx"
+  eua_years_available: [2020, 2021, 2022, 2023, 2024, 2025, 2026]
+  gas_ttf: "manual CSV in data/manual/ttf.csv (date, price_eur_mwh)"
+  coal_api2: "manual CSV in data/manual/api2.csv (date, price_usd_t)"
+  policy_events: "manual CSV in data/manual/carbon_policy_events.csv (date, description, surprise)"
+
+paths:
+  raw: data/raw
+  manual: data/manual
+  interim: data/interim
+  processed: data/processed
+  tables: output/tables
+  figures: output/figures
+  paper: paper
+
+# 14-day plan. Day 1 is the real date 'carbon init' was first run.
+plan:
+  - day: 1
+    focus: "Project setup: repo, config, DVC, CLI. Request ENTSO-E token."
+    substeps: [init.setup]
+    notes: ["Request the ENTSO-E API token today, approval can take 1 to 3 days."]
+  - day: 2
+    focus: "Download ENTSO-E prices and forecasts"
+    substeps: [download.prices, download.load_forecast, download.wind_solar_forecast]
+  - day: 3
+    focus: "Download generation, neighbour prices, EUA, fuels, events"
+    substeps: [download.generation, download.crossborder_prices, download.eua,
+               download.gas_ttf, download.coal_api2, download.policy_events]
+    notes: ["Find a 2019 EUA source; EEX public auction files start in 2020."]
+  - day: 4
+    focus: "Cleaning: UTC, DST, 15-minute to hourly"
+    substeps: [clean.utc, clean.dst, clean.hourly]
+    notes: ["Write tests for DST handling and hourly aggregation."]
+  - day: 5
+    focus: "Cleaning: gaps, negative prices, merged panel"
+    substeps: [clean.gaps, clean.negative_prices, clean.merge_panel]
+  - day: 6
+    focus: "Build: residual load, supply stack, marginal technology"
+    substeps: [build.residual_load, build.supply_stack, build.marginal_tech]
+    notes: ["Write tests for the marginal technology function."]
+  - day: 7
+    focus: "Build: e_m, fuel cost, MEF check, congestion flag"
+    substeps: [build.emission_intensity, build.fuel_cost, build.mef_check, build.congestion]
+  - day: 8
+    focus: "Replication: OLS with day FE and week FE"
+    substeps: [replicate.ols_day_fe, replicate.ols_week_fe]
+  - day: 9
+    focus: "Replication: 2SLS, first stage, Newey-West"
+    substeps: [replicate.tsls, replicate.first_stage, replicate.newey_west]
+  - day: 10
+    focus: "Replication: compare with benchmark, debug gaps"
+    substeps: [replicate.benchmark]
+    notes: ["Buffer day for debugging the replication."]
+  - day: 11
+    focus: "Extension: heterogeneity by technology, load, period, congestion"
+    substeps: [extend.by_technology, extend.by_residual_quintile, extend.by_period,
+               extend.congestion_split]
+  - day: 12
+    focus: "Extension: rolling beta, asymmetry, event study"
+    substeps: [extend.rolling_beta, extend.asymmetry, extend.event_study]
+  - day: 13
+    focus: "Finalize: tables and headline chart"
+    substeps: [finalize.tables, finalize.headline_chart]
+  - day: 14
+    focus: "Finalize: README reproduce section, release"
+    substeps: [finalize.readme_reproduce, finalize.release_tag]

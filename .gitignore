@@ -1,0 +1,18 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+
+# Secrets
+.env
+
+# Data is tracked by DVC, never by git
+data/raw/
+data/manual/
+data/interim/
+data/processed/
+
+# OS
+.DS_Store
