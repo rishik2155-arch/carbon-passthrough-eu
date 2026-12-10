@@ -136,7 +136,8 @@ def run_one_substep(stage: str, force: bool, yes: bool) -> None:
     console.print(f"[bold]Running {stage}.{substep.name}[/bold]: {substep.title}")
     result = substep.run(config, force)
 
-    total = len(STAGES[stage].SUBSTEPS)
+    # Count against the full plan, not only the sub-steps written so far.
+    total = len(planned_substeps_of_stage(config, stage))
     mark_substep_done(progress, stage, substep, total)
     save_progress(progress)
     print_substep_summary(config, progress, stage, substep, result)
@@ -145,7 +146,7 @@ def run_one_substep(stage: str, force: bool, yes: bool) -> None:
 def print_substep_summary(config, progress, stage, substep, result) -> None:
     day = project_day(progress)
     done_count = len(progress["stages"][stage]["substeps"])
-    total = len(STAGES[stage].SUBSTEPS)
+    total = len(planned_substeps_of_stage(config, stage))
 
     lines = [f"[bold green]Sub-step done:[/bold green] {stage}.{substep.name} "
              f"({done_count}/{total} in this stage)", ""]
