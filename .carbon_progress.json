@@ -11,7 +11,8 @@
       "status": "in_progress",
       "substeps": {
         "prices": "2026-12-10T17:21:21",
-        "load_forecast": "2026-12-10T18:50:26"
+        "load_forecast": "2026-12-10T18:50:26",
+        "wind_solar_forecast": "2026-12-10T21:00:57"
       }
     },
     "clean": {
@@ -37,8 +38,8 @@
   },
   "last_finished": {
     "stage": "download",
-    "substep": "load_forecast",
-    "at": 1796908826.466116,
-    "commit": "Add day-ahead load forecast download"
+    "substep": "wind_solar_forecast",
+    "at": 1796916657.582068,
+    "commit": "Add wind and solar forecast download"
   }
 }

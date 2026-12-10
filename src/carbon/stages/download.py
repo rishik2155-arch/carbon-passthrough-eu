@@ -60,15 +60,23 @@ def save_series(series: pd.Series | pd.DataFrame, path) -> int:
 
 
 def query_with_retries(query, client, zone, start, end, attempts: int = 4):
-    """ENTSO-E sometimes answers very slowly. Retry slow or dropped requests."""
+    """ENTSO-E sometimes answers very slowly. Retry slow or dropped requests.
+
+    Under load the server can also send a one-off 400 for a valid query,
+    so HTTP errors are retried too.
+    """
     for attempt in range(1, attempts + 1):
         try:
             return query(client, zone, start, end)
-        except (requests.exceptions.Timeout, requests.exceptions.ConnectionError):
+        except (
+            requests.exceptions.Timeout,
+            requests.exceptions.ConnectionError,
+            requests.exceptions.HTTPError,
+        ):
             if attempt == attempts:
                 raise
             wait = 30 * attempt
-            console.print(f"  slow response, retry {attempt} of {attempts - 1} in {wait}s")
+            console.print(f"  request failed, retry {attempt} of {attempts - 1} in {wait}s")
             time.sleep(wait)
 
 
@@ -136,6 +144,14 @@ def download_load_forecast(config: dict, force: bool) -> dict:
     return download_yearly(config, force, "load_forecast", query)
 
 
+def download_wind_solar_forecast(config: dict, force: bool) -> dict:
+    # Day-ahead forecasts for solar, wind onshore and wind offshore (one column each).
+    def query(client, zone, start, end):
+        return client.query_wind_and_solar_forecast(zone, start=start, end=end, psr_type=None)
+
+    return download_yearly(config, force, "wind_solar_forecast", query)
+
+
 SUBSTEPS = [
     Substep(
         name="prices",
@@ -148,5 +164,11 @@ SUBSTEPS = [
         title="Day-ahead load forecasts (ENTSO-E)",
         commit="Add day-ahead load forecast download",
         run=download_load_forecast,
+    ),
+    Substep(
+        name="wind_solar_forecast",
+        title="Day-ahead wind and solar forecasts (ENTSO-E)",
+        commit="Add wind and solar forecast download",
+        run=download_wind_solar_forecast,
     ),
 ]
