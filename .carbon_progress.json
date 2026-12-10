@@ -8,8 +8,10 @@
       }
     },
     "download": {
-      "status": "pending",
-      "substeps": {}
+      "status": "in_progress",
+      "substeps": {
+        "prices": "2026-12-10T17:21:21"
+      }
     },
     "clean": {
       "status": "pending",
@@ -33,9 +35,9 @@
     }
   },
   "last_finished": {
-    "stage": "init",
-    "substep": "setup",
-    "at": 1796847189.071855,
-    "commit": "Initialise DVC and data folders"
+    "stage": "download",
+    "substep": "prices",
+    "at": 1796903481.096954,
+    "commit": "Pull day-ahead prices for DE_LU, ES, PL from ENTSO-E"
   }
 }

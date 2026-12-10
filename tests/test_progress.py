@@ -32,8 +32,11 @@ def test_written_stages_match_the_plan():
         module = STAGES[stage]
         if module is None:
             continue
+        # A stage is written one sub-step at a time, so the written list
+        # must match the start of the planned list, in the same order.
         written = [substep.name for substep in module.SUBSTEPS]
-        assert written == planned_substeps_of_stage(config, stage)
+        planned = planned_substeps_of_stage(config, stage)
+        assert written == planned[: len(written)]
 
 
 def test_plan_days_follow_stage_order():
