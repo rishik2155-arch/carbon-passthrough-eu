@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from carbon.stages import STAGES
 from carbon.utils import (
@@ -15,8 +15,15 @@ def test_project_day_counts_from_start():
     progress = new_progress()
     assert project_day(progress) == 1
 
-    progress["start_date"] = (date.today() - timedelta(days=4)).isoformat()
+    progress["start_date"] = (date.fromisoformat(progress["start_date"]) - timedelta(days=4)).isoformat()
     assert project_day(progress) == 5
+
+
+def test_session_past_midnight_counts_as_previous_day():
+    progress = {"start_date": "2026-12-09"}
+    assert project_day(progress, now=datetime(2026, 12, 9, 22, 0)) == 1
+    assert project_day(progress, now=datetime(2026, 12, 10, 2, 9)) == 1
+    assert project_day(progress, now=datetime(2026, 12, 10, 15, 45)) == 2
 
 
 def test_written_stages_match_the_plan():

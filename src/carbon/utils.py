@@ -3,7 +3,7 @@
 import json
 import subprocess
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Callable
 
@@ -16,6 +16,10 @@ PROGRESS_FILE = ".carbon_progress.json"
 CONFIG_FILE = "configs/config.yaml"
 
 STAGE_ORDER = ["init", "download", "clean", "build", "replicate", "extend", "finalize"]
+
+# A work day starts at 05:00, so a session that runs past midnight
+# still counts as the day it started.
+DAY_STARTS_AT_HOUR = 5
 
 
 @dataclass
@@ -61,7 +65,7 @@ def progress_path() -> Path:
 
 def new_progress() -> dict:
     return {
-        "start_date": date.today().isoformat(),
+        "start_date": work_date().isoformat(),
         "stages": {stage: {"status": "pending", "substeps": {}} for stage in STAGE_ORDER},
         "last_finished": None,
     }
@@ -101,10 +105,16 @@ def mark_substep_done(progress: dict, stage: str, substep: Substep, total_subste
 # Project calendar
 # ---------------------------------------------------------------------------
 
-def project_day(progress: dict) -> int:
-    """Day 1 is the real calendar day carbon init was first run."""
+def work_date(now: datetime | None = None) -> date:
+    """Calendar date of the work day, with the day boundary at DAY_STARTS_AT_HOUR."""
+    now = now or datetime.now()
+    return (now - timedelta(hours=DAY_STARTS_AT_HOUR)).date()
+
+
+def project_day(progress: dict, now: datetime | None = None) -> int:
+    """Day 1 is the work day carbon init was first run."""
     start = date.fromisoformat(progress["start_date"])
-    return (date.today() - start).days + 1
+    return (work_date(now) - start).days + 1
 
 
 def plan_for_day(config: dict, day: int) -> dict | None:
