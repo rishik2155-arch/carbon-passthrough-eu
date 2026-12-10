@@ -10,7 +10,8 @@
     "download": {
       "status": "in_progress",
       "substeps": {
-        "prices": "2026-12-10T17:21:21"
+        "prices": "2026-12-10T17:21:21",
+        "load_forecast": "2026-12-10T18:50:26"
       }
     },
     "clean": {
@@ -36,8 +37,8 @@
   },
   "last_finished": {
     "stage": "download",
-    "substep": "prices",
-    "at": 1796903481.096954,
-    "commit": "Pull day-ahead prices for DE_LU, ES, PL from ENTSO-E"
+    "substep": "load_forecast",
+    "at": 1796908826.466116,
+    "commit": "Add day-ahead load forecast download"
   }
 }

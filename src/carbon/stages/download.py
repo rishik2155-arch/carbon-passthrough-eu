@@ -5,8 +5,10 @@ Conversion to UTC happens in the clean stage.
 """
 
 import os
+import time
 
 import pandas as pd
+import requests
 from dotenv import load_dotenv
 from entsoe import EntsoePandasClient
 from entsoe.exceptions import NoMatchingDataError
@@ -57,13 +59,26 @@ def save_series(series: pd.Series | pd.DataFrame, path) -> int:
     return len(frame)
 
 
-# ---------------------------------------------------------------------------
-# Sub-step: day-ahead prices
-# ---------------------------------------------------------------------------
+def query_with_retries(query, client, zone, start, end, attempts: int = 4):
+    """ENTSO-E sometimes answers very slowly. Retry slow or dropped requests."""
+    for attempt in range(1, attempts + 1):
+        try:
+            return query(client, zone, start, end)
+        except (requests.exceptions.Timeout, requests.exceptions.ConnectionError):
+            if attempt == attempts:
+                raise
+            wait = 30 * attempt
+            console.print(f"  slow response, retry {attempt} of {attempts - 1} in {wait}s")
+            time.sleep(wait)
 
-def download_prices(config: dict, force: bool) -> dict:
+
+def download_yearly(config: dict, force: bool, name: str, query) -> dict:
+    """Download one ENTSO-E series per zone and year, skipping cached years.
+
+    query(client, zone, start, end) returns a pandas Series or DataFrame.
+    """
     client = entsoe_client()
-    out_folder = path_from_config(config, "raw") / "entsoe" / "prices"
+    out_folder = path_from_config(config, "raw") / "entsoe" / name
 
     downloaded, skipped, missing = 0, 0, []
     rows_per_zone = {}
@@ -81,14 +96,14 @@ def download_prices(config: dict, force: bool) -> dict:
                 continue
 
             start, end = year_window(config, year, timezone)
-            console.print(f"  prices {zone} {year} ...")
+            console.print(f"  {name} {zone} {year} ...")
             try:
-                series = client.query_day_ahead_prices(zone, start=start, end=end)
+                data = query_with_retries(query, client, zone, start, end)
             except NoMatchingDataError:
                 missing.append(f"{zone} {year}")
                 continue
 
-            rows_per_zone[zone] += save_series(series, path)
+            rows_per_zone[zone] += save_series(data, path)
             downloaded += 1
 
     numbers = {f"rows {zone}": f"{rows:,}" for zone, rows in rows_per_zone.items()}
@@ -102,11 +117,36 @@ def download_prices(config: dict, force: bool) -> dict:
     }
 
 
+# ---------------------------------------------------------------------------
+# Sub-steps
+# ---------------------------------------------------------------------------
+
+def download_prices(config: dict, force: bool) -> dict:
+    def query(client, zone, start, end):
+        return client.query_day_ahead_prices(zone, start=start, end=end)
+
+    return download_yearly(config, force, "prices", query)
+
+
+def download_load_forecast(config: dict, force: bool) -> dict:
+    # Day-ahead total load forecast (process type A01), published before bidding.
+    def query(client, zone, start, end):
+        return client.query_load_forecast(zone, start=start, end=end, process_type="A01")
+
+    return download_yearly(config, force, "load_forecast", query)
+
+
 SUBSTEPS = [
     Substep(
         name="prices",
         title="Day-ahead prices DE_LU, ES, PL (ENTSO-E)",
         commit="Pull day-ahead prices for DE_LU, ES, PL from ENTSO-E",
         run=download_prices,
+    ),
+    Substep(
+        name="load_forecast",
+        title="Day-ahead load forecasts (ENTSO-E)",
+        commit="Add day-ahead load forecast download",
+        run=download_load_forecast,
     ),
 ]
