@@ -27,9 +27,12 @@ Anchor papers:
 | Data | Source | Licence note |
 |---|---|---|
 | Day-ahead prices, load and wind/solar forecasts, generation per type | ENTSO-E Transparency Platform (free API token) | Exchange price data is not freely redistributable. Raw files stay out of git. |
-| EUA auction prices and volumes | EEX primary auction reports (public, 2020 onward) | Public download, cached locally |
-| TTF gas, API2 coal | Manual CSV in `data/manual/` | Check the terms of your source |
-| Carbon policy event days | Manual CSV in `data/manual/` | Based on Kaenzig (2023) and Bauer, Kaenzig and Rudebusch (2026) |
+| Neighbour day-ahead prices (FR, NL, AT, CZ, DK_1, PT, SK, LT) | ENTSO-E Transparency Platform | Same as above |
+| EUA auction prices | EEX primary auction reports: yearly files from 2020, history zip for 2019 | Public download, cached locally, not committed |
+| TTF gas (`TTF=F`), API2 coal (`MTF=F`) | Yahoo Finance daily futures closes | Personal and research use only. Raw files stay out of git. |
+| Monthly coal prices (2026 bridge for API2) | World Bank Commodity Price Data (Pink Sheet) | CC BY 4.0 |
+| Carbon policy surprises to Jul 2024 | Bauer, Kaenzig and Rudebusch (2026) update of Kaenzig (2023) | CC BY 4.0, please cite both papers |
+| EU ETS policy events Aug 2024 to Nov 2026 | Our own list from European Commission, Parliament and Council pages, in `data/events/` | Committed. Dates marked `date_checked = no` come from press release links only. |
 
 All timestamps are stored in UTC. EUA and fuel prices are lagged one day to
 match day-ahead bidding.
