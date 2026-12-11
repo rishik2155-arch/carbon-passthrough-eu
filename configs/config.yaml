@@ -69,7 +69,11 @@ sources:
   eua_archive: "https://www.eex.com/fileadmin/EEX/Downloads/Markets/Environmentals/EUA_Emission_Spot_Primary_Market_Auction_Report/Archive_Reports/emission-spot-primary-market-auction-report-2012-2025-data.zip"
   # Dutch TTF front-month futures, daily close in EUR/MWh (Yahoo Finance ticker).
   gas_ttf: "TTF=F"
-  coal_api2: "manual CSV in data/manual/api2.csv (date, price_usd_t)"
+  # API2 Rotterdam coal futures, daily close in USD/t. Yahoo stops at Dec 2025.
+  coal_api2: "MTF=F"
+  # World Bank monthly prices; South African coal tracks API2 (corr 0.975) and covers 2026.
+  # The link changes with each monthly release.
+  coal_monthly: "https://thedocs.worldbank.org/en/doc/74e8be41ceb20fa0da750cda2f6b9e4e-0050012026/related/CMO-Historical-Data-Monthly.xlsx"
   policy_events: "manual CSV in data/manual/carbon_policy_events.csv (date, description, surprise)"
 
 paths:

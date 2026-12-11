@@ -306,6 +306,38 @@ def download_gas_ttf(config: dict, force: bool) -> dict:
     return download_daily_close(config, force, config["sources"]["gas_ttf"], "ttf")
 
 
+def read_world_bank_coal(path) -> pd.DataFrame:
+    """Monthly coal prices (USD/t) from the World Bank 'Monthly Prices' sheet."""
+    frame = pd.read_excel(path, sheet_name="Monthly Prices", header=4)
+    frame = frame.rename(columns={frame.columns[0]: "month"})
+    coal_columns = {"Coal, Australian": "coal_australia", "Coal, South African **": "coal_south_africa"}
+    frame = frame[["month"] + list(coal_columns)].rename(columns=coal_columns)
+    frame = frame[frame["month"].astype(str).str.match(r"^\d{4}M\d{2}$")]
+    frame["month"] = pd.PeriodIndex(frame["month"].str.replace("M", "-"), freq="M").to_timestamp()
+    for column in coal_columns.values():
+        frame[column] = pd.to_numeric(frame[column], errors="coerce")
+    return frame.set_index("month")
+
+
+def download_coal_api2(config: dict, force: bool) -> dict:
+    # Daily API2 futures where Yahoo has them; World Bank monthly coal to bridge the rest.
+    result = download_daily_close(config, force, config["sources"]["coal_api2"], "api2")
+
+    excel_path = path_from_config(config, "raw") / "worldbank" / "CMO-Historical-Data-Monthly.xlsx"
+    if force and excel_path.exists():
+        excel_path.unlink()
+    fetch_file(config["sources"]["coal_monthly"], excel_path)
+
+    monthly = read_world_bank_coal(excel_path)
+    monthly = monthly[monthly.index >= pd.Timestamp(config["period"]["start"]) - pd.DateOffset(months=1)]
+    out_file = path_from_config(config, "raw") / "fuels" / "coal_monthly.parquet"
+    monthly.to_parquet(out_file)
+
+    result["produced"].append(str(out_file.relative_to(project_root())))
+    result["numbers"]["monthly coal months"] = f"{len(monthly)} ({monthly.index.min():%Y-%m} to {monthly.dropna().index.max():%Y-%m})"
+    return result
+
+
 SUBSTEPS = [
     Substep(
         name="prices",
@@ -348,5 +380,11 @@ SUBSTEPS = [
         title="Dutch TTF gas front-month price (Yahoo Finance)",
         commit="Add TTF gas price download",
         run=download_gas_ttf,
+    ),
+    Substep(
+        name="coal_api2",
+        title="API2 coal price, daily plus World Bank monthly (Yahoo Finance, World Bank)",
+        commit="Add API2 coal price download with World Bank monthly backup",
+        run=download_coal_api2,
     ),
 ]
