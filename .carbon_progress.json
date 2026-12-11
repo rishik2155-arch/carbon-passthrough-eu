@@ -15,7 +15,8 @@
         "wind_solar_forecast": "2026-12-10T21:00:57",
         "generation": "2026-12-11T22:17:26",
         "crossborder_prices": "2026-12-12T00:07:10",
-        "eua": "2026-12-12T00:34:52"
+        "eua": "2026-12-12T00:34:52",
+        "gas_ttf": "2026-12-12T00:35:18"
       }
     },
     "clean": {
@@ -41,8 +42,8 @@
   },
   "last_finished": {
     "stage": "download",
-    "substep": "eua",
-    "at": 1797015892.121924,
-    "commit": "Add EUA auction price download from EEX"
+    "substep": "gas_ttf",
+    "at": 1797015918.716807,
+    "commit": "Add TTF gas price download"
   }
 }

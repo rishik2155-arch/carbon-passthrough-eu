@@ -11,6 +11,7 @@ import zipfile
 
 import pandas as pd
 import requests
+import yfinance as yf
 from dotenv import load_dotenv
 from entsoe import EntsoePandasClient
 from entsoe.exceptions import NoMatchingDataError
@@ -265,6 +266,46 @@ def download_eua(config: dict, force: bool) -> dict:
     }
 
 
+def download_daily_close(config: dict, force: bool, ticker: str, name: str) -> dict:
+    """Daily closing prices of one Yahoo Finance ticker, cached as data/raw/fuels/<name>.parquet.
+
+    Starts one month before the project period so the one-day lag has a value on day one.
+    """
+    out_file = path_from_config(config, "raw") / "fuels" / f"{name}.parquet"
+    if out_file.exists() and not force:
+        prices = pd.read_parquet(out_file)
+        status = "already cached"
+    else:
+        start = pd.Timestamp(config["period"]["start"]) - pd.DateOffset(months=1)
+        end = pd.Timestamp(config["period"]["end"]) + pd.Timedelta(days=1)
+        raw = yf.download(ticker, start=start, end=end, progress=False, auto_adjust=False)
+        if raw.empty:
+            raise SystemExit(f"No data from Yahoo Finance for {ticker}")
+        prices = raw["Close"].squeeze().rename("close").to_frame()
+        prices.index.name = "date"
+        out_file.parent.mkdir(parents=True, exist_ok=True)
+        prices.to_parquet(out_file)
+        status = "downloaded"
+
+    close = prices["close"]
+    return {
+        "produced": [str(out_file.relative_to(project_root()))],
+        "numbers": {
+            "ticker": ticker,
+            "trading days": f"{len(close):,}",
+            "first / last": f"{close.index.min().date()} / {close.index.max().date()}",
+            "mean close by year": ", ".join(
+                f"{y}: {m:.1f}" for y, m in close.groupby(close.index.year).mean().items()
+            ),
+            "file": status,
+        },
+    }
+
+
+def download_gas_ttf(config: dict, force: bool) -> dict:
+    return download_daily_close(config, force, config["sources"]["gas_ttf"], "ttf")
+
+
 SUBSTEPS = [
     Substep(
         name="prices",
@@ -301,5 +342,11 @@ SUBSTEPS = [
         title="EUA primary auction prices (EEX)",
         commit="Add EUA auction price download from EEX",
         run=download_eua,
+    ),
+    Substep(
+        name="gas_ttf",
+        title="Dutch TTF gas front-month price (Yahoo Finance)",
+        commit="Add TTF gas price download",
+        run=download_gas_ttf,
     ),
 ]
