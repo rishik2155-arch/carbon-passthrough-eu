@@ -74,7 +74,10 @@ sources:
   # World Bank monthly prices; South African coal tracks API2 (corr 0.975) and covers 2026.
   # The link changes with each monthly release.
   coal_monthly: "https://thedocs.worldbank.org/en/doc/74e8be41ceb20fa0da750cda2f6b9e4e-0050012026/related/CMO-Historical-Data-Monthly.xlsx"
-  policy_events: "manual CSV in data/manual/carbon_policy_events.csv (date, description, surprise)"
+  # Carbon policy surprises to Jul 2024 (Bauer, Kaenzig and Rudebusch update, CC BY 4.0).
+  policy_surprises: "https://raw.githubusercontent.com/dkaenzig/carbon-policy-surprises-update/main/carbon-policy-surprises.xlsx"
+  # Our own list of later EU ETS events from official EU pages (committed, no surprise values yet).
+  policy_events_recent: "data/events/eu_ets_events_2024_2026.csv"
 
 paths:
   raw: data/raw

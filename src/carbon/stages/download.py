@@ -338,6 +338,46 @@ def download_coal_api2(config: dict, force: bool) -> dict:
     return result
 
 
+def download_policy_events(config: dict, force: bool) -> dict:
+    # Event days with surprises to Jul 2024, plus our own dated list for Aug 2024 onward.
+    raw_folder = path_from_config(config, "raw") / "kaenzig"
+    excel_path = raw_folder / "carbon-policy-surprises-update.xlsx"
+    if force and excel_path.exists():
+        excel_path.unlink()
+    fetch_file(config["sources"]["policy_surprises"], excel_path)
+
+    daily = pd.read_excel(excel_path)
+    known = daily[daily["event_day"] == 1].copy()
+    known = known.rename(columns={"event_desc": "description", "cp_surprise_base": "surprise"})
+    known["source"] = "Bauer, Kaenzig and Rudebusch (2026)"
+    known["date_checked"] = "yes"
+    known = known[["date", "description", "surprise", "source", "date_checked"]]
+
+    recent = pd.read_csv(project_root() / config["sources"]["policy_events_recent"], parse_dates=["date"])
+    recent = recent[recent["date"] > known["date"].max()]
+    recent["surprise"] = float("nan")  # computed later from EUA price moves
+    recent["source"] = "own list from EU sources"
+    recent = recent[["date", "description", "surprise", "source", "date_checked"]]
+
+    events = pd.concat([known, recent]).sort_values("date").reset_index(drop=True)
+    period_start = pd.Timestamp(config["period"]["start"])
+    in_period = events[events["date"] >= period_start]
+
+    out_file = raw_folder / "policy_events.parquet"
+    events.to_parquet(out_file)
+    return {
+        "produced": [str(out_file.relative_to(project_root()))],
+        "numbers": {
+            "events in total": len(events),
+            "events in our period": len(in_period),
+            "with surprise value": int(in_period["surprise"].notna().sum()),
+            "need surprise later": int(in_period["surprise"].isna().sum()),
+            "dates not double-checked": int((in_period["date_checked"] == "no").sum()),
+            "first / last": f"{events['date'].min().date()} / {events['date'].max().date()}",
+        },
+    }
+
+
 SUBSTEPS = [
     Substep(
         name="prices",
@@ -386,5 +426,11 @@ SUBSTEPS = [
         title="API2 coal price, daily plus World Bank monthly (Yahoo Finance, World Bank)",
         commit="Add API2 coal price download with World Bank monthly backup",
         run=download_coal_api2,
+    ),
+    Substep(
+        name="policy_events",
+        title="Carbon policy events and surprises (Kaenzig update, EU sources)",
+        commit="Add carbon policy event list and surprise download",
+        run=download_policy_events,
     ),
 ]

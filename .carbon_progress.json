@@ -8,7 +8,7 @@
       }
     },
     "download": {
-      "status": "in_progress",
+      "status": "done",
       "substeps": {
         "prices": "2026-12-10T17:21:21",
         "load_forecast": "2026-12-10T18:50:26",
@@ -17,7 +17,8 @@
         "crossborder_prices": "2026-12-12T00:07:10",
         "eua": "2026-12-12T00:34:52",
         "gas_ttf": "2026-12-12T00:35:18",
-        "coal_api2": "2026-12-12T00:35:40"
+        "coal_api2": "2026-12-12T00:35:40",
+        "policy_events": "2026-12-12T00:36:11"
       }
     },
     "clean": {
@@ -43,8 +44,8 @@
   },
   "last_finished": {
     "stage": "download",
-    "substep": "coal_api2",
-    "at": 1797015940.348441,
-    "commit": "Add API2 coal price download with World Bank monthly backup"
+    "substep": "policy_events",
+    "at": 1797015971.804026,
+    "commit": "Add carbon policy event list and surprise download"
   }
 }
