@@ -80,7 +80,7 @@ def query_with_retries(query, client, zone, start, end, attempts: int = 4):
             time.sleep(wait)
 
 
-def download_yearly(config: dict, force: bool, name: str, query) -> dict:
+def download_yearly(config: dict, force: bool, name: str, query, zones=None) -> dict:
     """Download one ENTSO-E series per zone and year, skipping cached years.
 
     query(client, zone, start, end) returns a pandas Series or DataFrame.
@@ -91,8 +91,10 @@ def download_yearly(config: dict, force: bool, name: str, query) -> dict:
     downloaded, skipped, missing = 0, 0, []
     rows_per_zone = {}
 
-    for zone in config["countries"]:
-        timezone = ZONE_TIMEZONES[zone]
+    zones = zones or config["countries"]
+    for zone in zones:
+        # Neighbours are not in ZONE_TIMEZONES; CET is fine for the request window.
+        timezone = ZONE_TIMEZONES.get(zone, "Europe/Brussels")
         rows_per_zone[zone] = 0
 
         for year in years_in_period(config):
@@ -180,6 +182,24 @@ def download_generation(config: dict, force: bool) -> dict:
     return download_yearly(config, force, "generation", query)
 
 
+def neighbour_zones(config: dict) -> list[str]:
+    """Neighbours of our three zones that we do not already download as a main zone."""
+    zones = []
+    for neighbours in config["neighbours"].values():
+        for zone in neighbours:
+            if zone not in config["countries"] and zone not in zones:
+                zones.append(zone)
+    return zones
+
+
+def download_crossborder_prices(config: dict, force: bool) -> dict:
+    # Neighbour day-ahead prices; price gaps to neighbours tell us when lines are congested.
+    def query(client, zone, start, end):
+        return client.query_day_ahead_prices(zone, start=start, end=end)
+
+    return download_yearly(config, force, "crossborder_prices", query, zones=neighbour_zones(config))
+
+
 SUBSTEPS = [
     Substep(
         name="prices",
@@ -204,5 +224,11 @@ SUBSTEPS = [
         title="Actual generation per production type (ENTSO-E)",
         commit="Add generation per production type download",
         run=download_generation,
+    ),
+    Substep(
+        name="crossborder_prices",
+        title="Day-ahead prices of neighbouring zones (ENTSO-E)",
+        commit="Add neighbour day-ahead price download",
+        run=download_crossborder_prices,
     ),
 ]

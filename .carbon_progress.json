@@ -13,7 +13,8 @@
         "prices": "2026-12-10T17:21:21",
         "load_forecast": "2026-12-10T18:50:26",
         "wind_solar_forecast": "2026-12-10T21:00:57",
-        "generation": "2026-12-11T22:17:26"
+        "generation": "2026-12-11T22:17:26",
+        "crossborder_prices": "2026-12-12T00:07:10"
       }
     },
     "clean": {
@@ -39,8 +40,8 @@
   },
   "last_finished": {
     "stage": "download",
-    "substep": "generation",
-    "at": 1797007646.939678,
-    "commit": "Add generation per production type download"
+    "substep": "crossborder_prices",
+    "at": 1797014230.637582,
+    "commit": "Add neighbour day-ahead price download"
   }
 }
