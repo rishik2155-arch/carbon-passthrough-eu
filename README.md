@@ -76,8 +76,11 @@ Data lives in DVC, not git. To rebuild everything from scratch:
 dvc repro
 ```
 
-This runs the same stages as the CLI, in order. Each stage is added to
-`dvc.yaml` on the day its code is written.
+This runs the same stages as the CLI, in order. Each DVC stage calls
+`python -m carbon.repro <stage>`, which runs all of that stage's sub-steps in
+one go and reuses cached raw files. Each stage is added to `dvc.yaml` on the
+day its code is written. Raw data is kept on disk only (`cache: false`),
+since exchange data cannot be pushed to a shared remote.
 
 ## Layout
 

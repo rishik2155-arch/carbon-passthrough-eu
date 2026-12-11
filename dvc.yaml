@@ -1,0 +1,17 @@
+stages:
+  download:
+    cmd: python -m carbon.repro download
+    deps:
+      - src/carbon/stages/download.py
+      - data/events/eu_ets_events_2024_2026.csv
+    params:
+      - configs/config.yaml:
+          - countries
+          - neighbours
+          - period
+          - sources
+    outs:
+      # Raw data is large and partly not redistributable: kept on disk, not in the DVC cache.
+      - data/raw:
+          persist: true
+          cache: false

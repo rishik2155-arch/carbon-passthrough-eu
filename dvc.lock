@@ -1,0 +1,66 @@
+schema: '2.0'
+stages:
+  download:
+    cmd: python -m carbon.repro download
+    deps:
+    - path: data/events/eu_ets_events_2024_2026.csv
+      hash: md5
+      md5: 3776f343807a508704eee701ae718701
+      size: 10662
+    - path: src/carbon/stages/download.py
+      hash: md5
+      md5: 8a80f9c3347225a6b712f25f50a045b0
+      size: 17588
+    params:
+      configs/config.yaml:
+        countries:
+        - DE_LU
+        - ES
+        - PL
+        neighbours:
+          DE_LU:
+          - FR
+          - NL
+          - AT
+          - PL
+          - CZ
+          - DK_1
+          ES:
+          - FR
+          - PT
+          PL:
+          - DE_LU
+          - CZ
+          - SK
+          - LT
+        period:
+          start: '2019-01-01'
+          end: '2026-11-30'
+        sources:
+          entsoe: https://transparency.entsoe.eu (token in .env as 
+            ENTSOE_API_KEY)
+          eua: 
+            https://public.eex-group.com/eex/eua-auction-report/emission-spot-primary-market-auction-report-{year}-data.xlsx
+          eua_years_available:
+          - 2020
+          - 2021
+          - 2022
+          - 2023
+          - 2024
+          - 2025
+          - 2026
+          eua_archive: 
+            https://www.eex.com/fileadmin/EEX/Downloads/Markets/Environmentals/EUA_Emission_Spot_Primary_Market_Auction_Report/Archive_Reports/emission-spot-primary-market-auction-report-2012-2025-data.zip
+          gas_ttf: TTF=F
+          coal_api2: MTF=F
+          coal_monthly: 
+            https://thedocs.worldbank.org/en/doc/74e8be41ceb20fa0da750cda2f6b9e4e-0050012026/related/CMO-Historical-Data-Monthly.xlsx
+          policy_surprises: 
+            https://raw.githubusercontent.com/dkaenzig/carbon-policy-surprises-update/main/carbon-policy-surprises.xlsx
+          policy_events_recent: data/events/eu_ets_events_2024_2026.csv
+    outs:
+    - path: data/raw
+      hash: md5
+      md5: d1c47864a73db1833391a090b56227ec.dir
+      size: 84638789
+      nfiles: 192
