@@ -152,6 +152,34 @@ def download_wind_solar_forecast(config: dict, force: bool) -> dict:
     return download_yearly(config, force, "wind_solar_forecast", query)
 
 
+def flatten_generation_columns(frame: pd.DataFrame) -> pd.DataFrame:
+    """Generation can come with two column levels: (type, Actual Aggregated / Actual Consumption).
+
+    Keep one flat name per column, e.g. "Hydro Pumped Storage" and
+    "Hydro Pumped Storage (consumption)".
+    """
+    if not isinstance(frame.columns, pd.MultiIndex):
+        return frame
+    names = []
+    for fuel, kind in frame.columns:
+        if kind == "Actual Consumption":
+            names.append(f"{fuel} (consumption)")
+        else:
+            names.append(fuel)
+    frame = frame.copy()
+    frame.columns = names
+    return frame
+
+
+def download_generation(config: dict, force: bool) -> dict:
+    # Actual generation per production type; used for the supply stack and marginal technology.
+    def query(client, zone, start, end):
+        frame = client.query_generation(zone, start=start, end=end, psr_type=None)
+        return flatten_generation_columns(frame)
+
+    return download_yearly(config, force, "generation", query)
+
+
 SUBSTEPS = [
     Substep(
         name="prices",
@@ -170,5 +198,11 @@ SUBSTEPS = [
         title="Day-ahead wind and solar forecasts (ENTSO-E)",
         commit="Add wind and solar forecast download",
         run=download_wind_solar_forecast,
+    ),
+    Substep(
+        name="generation",
+        title="Actual generation per production type (ENTSO-E)",
+        commit="Add generation per production type download",
+        run=download_generation,
     ),
 ]
