@@ -4,8 +4,10 @@ Raw files keep the timestamps exactly as the source returns them.
 Conversion to UTC happens in the clean stage.
 """
 
+import io
 import os
 import time
+import zipfile
 
 import pandas as pd
 import requests
@@ -200,6 +202,69 @@ def download_crossborder_prices(config: dict, force: bool) -> dict:
     return download_yearly(config, force, "crossborder_prices", query, zones=neighbour_zones(config))
 
 
+def fetch_file(url: str, path) -> bool:
+    """Download url to path unless it is already cached. Returns True if downloaded."""
+    if path.exists():
+        return False
+    path.parent.mkdir(parents=True, exist_ok=True)
+    response = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=120)
+    response.raise_for_status()
+    path.write_bytes(response.content)
+    return True
+
+
+def read_eex_auction_sheet(source) -> pd.DataFrame:
+    """One EEX auction report: header on row 6, one row per auction."""
+    frame = pd.read_excel(source, sheet_name=0, header=5)
+    frame = frame.rename(columns={
+        "Date": "date",
+        "Auction Name": "auction",
+        "Contract": "contract",
+        "Auction Price €/tCO2": "price_eur_t",
+    })
+    frame["date"] = pd.to_datetime(frame["date"], errors="coerce")
+    frame["price_eur_t"] = pd.to_numeric(frame["price_eur_t"], errors="coerce")
+    frame = frame.dropna(subset=["date", "price_eur_t"])
+    return frame[["date", "auction", "contract", "price_eur_t"]]
+
+
+def download_eua(config: dict, force: bool) -> dict:
+    # EUA primary auction prices from EEX: yearly files from 2020, the history zip for 2019.
+    out_folder = path_from_config(config, "raw") / "eex"
+    out_file = out_folder / "eua_auctions.parquet"
+    if force:
+        for old in list(out_folder.glob("yearly/*.xlsx")) + list(out_folder.glob("archive/*.zip")):
+            old.unlink()
+
+    downloaded = 0
+    frames = []
+    for year in years_in_period(config):
+        if year in config["sources"]["eua_years_available"]:
+            path = out_folder / "yearly" / f"eua_{year}.xlsx"
+            downloaded += fetch_file(config["sources"]["eua"].format(year=year), path)
+            frames.append(read_eex_auction_sheet(path))
+        else:
+            zip_path = out_folder / "archive" / "eex_auctions_2012_2025.zip"
+            downloaded += fetch_file(config["sources"]["eua_archive"], zip_path)
+            with zipfile.ZipFile(zip_path) as archive:
+                member = next(n for n in archive.namelist() if f"report-{year}-data" in n)
+                frames.append(read_eex_auction_sheet(io.BytesIO(archive.read(member))))
+
+    auctions = pd.concat(frames).sort_values("date").reset_index(drop=True)
+    auctions.to_parquet(out_file)
+
+    per_year = auctions.groupby(auctions["date"].dt.year)["price_eur_t"]
+    return {
+        "produced": [str(out_file.relative_to(project_root()))],
+        "numbers": {
+            "auctions": f"{len(auctions):,}",
+            "first / last": f"{auctions['date'].min().date()} / {auctions['date'].max().date()}",
+            "mean price by year": ", ".join(f"{y}: {m:.1f}" for y, m in per_year.mean().items()),
+            "files downloaded": downloaded,
+        },
+    }
+
+
 SUBSTEPS = [
     Substep(
         name="prices",
@@ -230,5 +295,11 @@ SUBSTEPS = [
         title="Day-ahead prices of neighbouring zones (ENTSO-E)",
         commit="Add neighbour day-ahead price download",
         run=download_crossborder_prices,
+    ),
+    Substep(
+        name="eua",
+        title="EUA primary auction prices (EEX)",
+        commit="Add EUA auction price download from EEX",
+        run=download_eua,
     ),
 ]

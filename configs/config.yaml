@@ -65,6 +65,8 @@ sources:
   entsoe: "https://transparency.entsoe.eu (token in .env as ENTSOE_API_KEY)"
   eua: "https://public.eex-group.com/eex/eua-auction-report/emission-spot-primary-market-auction-report-{year}-data.xlsx"
   eua_years_available: [2020, 2021, 2022, 2023, 2024, 2025, 2026]
+  # Older years (2019 for us) only exist inside the EEX history zip.
+  eua_archive: "https://www.eex.com/fileadmin/EEX/Downloads/Markets/Environmentals/EUA_Emission_Spot_Primary_Market_Auction_Report/Archive_Reports/emission-spot-primary-market-auction-report-2012-2025-data.zip"
   gas_ttf: "manual CSV in data/manual/ttf.csv (date, price_eur_mwh)"
   coal_api2: "manual CSV in data/manual/api2.csv (date, price_usd_t)"
   policy_events: "manual CSV in data/manual/carbon_policy_events.csv (date, description, surprise)"
