@@ -22,13 +22,14 @@
       }
     },
     "clean": {
-      "status": "in_progress",
+      "status": "done",
       "substeps": {
         "utc": "2026-12-12T21:06:17",
         "dst": "2026-12-12T21:07:00",
         "hourly": "2026-12-12T21:08:04",
         "gaps": "2026-12-12T21:21:36",
-        "negative_prices": "2026-12-12T21:23:08"
+        "negative_prices": "2026-12-12T21:23:08",
+        "merge_panel": "2026-12-12T21:24:12"
       }
     },
     "build": {
@@ -50,8 +51,8 @@
   },
   "last_finished": {
     "stage": "clean",
-    "substep": "negative_prices",
-    "at": 1797090788.215354,
-    "commit": "Flag negative and floor prices, table of negative hours by year"
+    "substep": "merge_panel",
+    "at": 1797090852.30517,
+    "commit": "Merge hourly panel per zone with lagged EUA and fuel prices"
   }
 }

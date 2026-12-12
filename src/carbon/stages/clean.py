@@ -5,6 +5,7 @@ Here we join the years, move everything to UTC and check daylight saving days.
 Outputs go to data/interim/<sub-step>/<dataset>_<zone>.parquet.
 """
 
+import re
 from datetime import date, timedelta
 
 import pandas as pd
@@ -174,6 +175,91 @@ def negative_share_table(frames: dict) -> pd.DataFrame:
         priced = frame[frame["value"].notna()]
         shares[zone] = priced.groupby(priced["delivery_date"].dt.year)["negative"].mean() * 100
     return pd.DataFrame(shares).T.round(2)
+
+
+def snake(name: str) -> str:
+    """'Fossil Brown coal/Lignite' -> 'fossil_brown_coal_lignite'."""
+    return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
+
+
+def lagged_daily(daily: pd.Series, delivery_dates: pd.Series, lag_days: int) -> pd.Series:
+    """Value known lag_days before each delivery date: the last price on or before date - lag.
+
+    Weekends and holidays have no price, so the last trading day carries forward.
+    """
+    known = daily.dropna().sort_index()
+    # Sources store dates at different precisions (ms, us); merge_asof needs one type.
+    known.index = pd.DatetimeIndex(known.index).astype("datetime64[ns]")
+    lookup = pd.DatetimeIndex(delivery_dates.values).astype("datetime64[ns]") - pd.Timedelta(days=lag_days)
+    wanted = pd.DataFrame({"lookup": lookup})
+    wanted["order"] = range(len(wanted))
+    table = pd.DataFrame({"lookup": known.index, "value": known.values})
+    merged = pd.merge_asof(wanted.sort_values("lookup"), table, on="lookup", direction="backward")
+    return pd.Series(merged.sort_values("order")["value"].values, index=delivery_dates.index)
+
+
+def daily_coal_usd(api2: pd.Series, monthly: pd.DataFrame) -> tuple[pd.Series, pd.Series, float]:
+    """Daily coal price in USD/t: API2 futures while Yahoo has them, then a monthly bridge.
+
+    The bridge is World Bank South African coal times the mean API2 / South African
+    ratio over the last 36 months where both exist. Returns (price, source, ratio).
+    """
+    api2 = api2.dropna().sort_index()
+    api2_monthly = api2.groupby(api2.index.to_period("M")).mean()
+    south_africa = monthly["coal_south_africa"].dropna()
+    south_africa.index = south_africa.index.to_period("M")
+    both = pd.concat([api2_monthly, south_africa], axis=1, keys=["api2", "sa"]).dropna()
+    # Drop the last API2 month if it is only partly covered.
+    both = both.iloc[:-1].tail(36)
+    ratio = float((both["api2"] / both["sa"]).mean())
+
+    last_api2_day = api2.index.max()
+    bridge_days = pd.date_range(last_api2_day + pd.Timedelta(days=1), south_africa.index.max().to_timestamp("M"), freq="D")
+    bridge = pd.Series(south_africa.reindex(bridge_days.to_period("M")).values * ratio, index=bridge_days)
+
+    price = pd.concat([api2, bridge.dropna()])
+    source = pd.Series(["api2"] * len(api2) + ["worldbank_bridge"] * int(bridge.notna().sum()), index=price.index)
+    return price, source, ratio
+
+
+def build_zone_panel(config: dict, zone: str, daily_inputs: dict) -> pd.DataFrame:
+    """Hourly panel for one zone: price, forecasts, generation, neighbour prices, lagged EUA and fuels."""
+    interim = path_from_config(config, "interim")
+
+    prices = pd.read_parquet(interim / "negative_prices" / f"prices_{zone}.parquet")
+    panel = prices[["delivery_date", "local_hour"]].copy()
+    panel["price"] = prices["value"]
+    panel["price_missing"] = prices["value"].isna()
+    panel["price_filled"] = prices["filled"]
+    panel["negative"] = prices["negative"]
+    panel["at_floor"] = prices["at_floor"]
+
+    load = pd.read_parquet(interim / "gaps" / f"load_forecast_{zone}.parquet")
+    panel["load_fc"] = load["Forecasted Load"]
+
+    wind_solar = pd.read_parquet(interim / "gaps" / f"wind_solar_forecast_{zone}.parquet")
+    for column in ["Solar", "Wind Onshore", "Wind Offshore"]:
+        # Spain has no offshore wind: the column is absent, so it is zero.
+        panel[f"{snake(column)}_fc"] = wind_solar[column] if column in wind_solar else 0.0
+
+    generation = pd.read_parquet(interim / "gaps" / f"generation_{zone}.parquet")
+    flags = {"n_rows", "complete", "row_missing", "filled", "delivery_date", "local_hour"}
+    for column in [c for c in generation.columns if c not in flags]:
+        panel[f"gen_{snake(column)}"] = generation[column]
+
+    for neighbour in config["neighbours"][zone]:
+        name = f"prices_{neighbour}" if neighbour in config["countries"] else f"crossborder_prices_{neighbour}"
+        other = pd.read_parquet(interim / "negative_prices" / f"{name}.parquet")
+        panel[f"price_{neighbour}"] = other["value"]
+
+    eua_lag = config["lags"]["eua_days"]
+    fuel_lag = config["lags"]["fuel_days"]
+    panel["eua"] = lagged_daily(daily_inputs["eua"], panel["delivery_date"], eua_lag)
+    panel["ttf"] = lagged_daily(daily_inputs["ttf"], panel["delivery_date"], fuel_lag)
+    panel["coal_usd"] = lagged_daily(daily_inputs["coal"], panel["delivery_date"], fuel_lag)
+    coal_source = daily_inputs["coal_source"].map({"api2": 0, "worldbank_bridge": 1}).astype(float)
+    panel["coal_bridged"] = lagged_daily(coal_source, panel["delivery_date"], fuel_lag) == 1
+    return panel
 
 
 def output_path(config: dict, substep: str, dataset: str, zone: str):
@@ -379,6 +465,38 @@ def clean_negative_prices(config: dict, force: bool) -> dict:
     }
 
 
+def clean_merge_panel(config: dict, force: bool) -> dict:
+    # One hourly panel per zone in data/processed, with EUA and fuels lagged one day.
+    raw = path_from_config(config, "raw")
+    out_folder = path_from_config(config, "processed")
+
+    auctions = pd.read_parquet(raw / "eex" / "eua_auctions.parquet")
+    eua_daily = auctions.groupby("date")["price_eur_t"].mean()  # some days have two auctions
+    ttf = pd.read_parquet(raw / "fuels" / "ttf.parquet")["close"]
+    api2 = pd.read_parquet(raw / "fuels" / "api2.parquet")["close"]
+    coal_monthly = pd.read_parquet(raw / "fuels" / "coal_monthly.parquet")
+    coal, coal_source, ratio = daily_coal_usd(api2, coal_monthly)
+    daily_inputs = {"eua": eua_daily, "ttf": ttf, "coal": coal, "coal_source": coal_source}
+
+    numbers = {"coal bridge ratio (API2 / South African)": f"{ratio:.3f}"}
+    produced = []
+    for zone in config["countries"]:
+        out_file = out_folder / f"panel_{zone}.parquet"
+        produced.append(str(out_file.relative_to(project_root())))
+        if out_file.exists() and not force:
+            numbers[zone] = "already there"
+            continue
+        panel = build_zone_panel(config, zone, daily_inputs)
+        out_folder.mkdir(parents=True, exist_ok=True)
+        panel.to_parquet(out_file)
+        numbers[zone] = (
+            f"{len(panel):,} hours, {panel.shape[1]} columns, "
+            f"price missing {int(panel['price_missing'].sum())}, "
+            f"EUA missing {int(panel['eua'].isna().sum())}, coal bridged {int(panel['coal_bridged'].sum()):,} h"
+        )
+    return {"produced": produced, "numbers": numbers}
+
+
 SUBSTEPS = [
     Substep(
         name="utc",
@@ -409,5 +527,11 @@ SUBSTEPS = [
         title="Flag negative and floor prices",
         commit="Flag negative and floor prices, table of negative hours by year",
         run=clean_negative_prices,
+    ),
+    Substep(
+        name="merge_panel",
+        title="Merge everything into one hourly panel per zone",
+        commit="Merge hourly panel per zone with lagged EUA and fuel prices",
+        run=clean_merge_panel,
     ),
 ]
