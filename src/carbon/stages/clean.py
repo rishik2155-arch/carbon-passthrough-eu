@@ -88,6 +88,26 @@ def days_with_missing_hours(frame: pd.DataFrame, timezone: str = MARKET_TIMEZONE
     return days[days["found"] != days["expected"]]
 
 
+def to_hourly(frame: pd.DataFrame) -> pd.DataFrame:
+    """Average 15-minute rows into UTC hours; hourly rows pass through unchanged.
+
+    Prices are averaged (the hourly price is the mean of the four quarter prices),
+    and so are MW values (mean power over the hour equals MWh in that hour).
+    n_rows counts the source rows: 1 for hourly data, 4 for full 15-minute data.
+    Anything else means a partial hour, marked complete = False.
+    """
+    value_columns = [c for c in frame.columns if c not in ("delivery_date", "local_hour")]
+    hour = frame.index.floor("h")
+
+    hourly = frame[value_columns].groupby(hour).mean()
+    hourly["n_rows"] = frame.groupby(hour).size()
+    hourly["complete"] = hourly["n_rows"].isin([1, 4])
+    hourly.index.name = "timestamp_utc"
+
+    # Delivery date and local hour come from the UTC hour itself, so DST days stay right.
+    return add_local_time(hourly)
+
+
 def output_path(config: dict, substep: str, dataset: str, zone: str):
     return path_from_config(config, "interim") / substep / f"{dataset}_{zone}.parquet"
 
@@ -173,6 +193,39 @@ def clean_dst(config: dict, force: bool) -> dict:
     }
 
 
+def clean_hourly(config: dict, force: bool) -> dict:
+    # One row per UTC hour for every series; the panel is hourly before and after Oct 2025.
+    in_folder = path_from_config(config, "interim") / "dst"
+    written, skipped = 0, 0
+    quarter_hours, partial_hours, hours_out = 0, 0, 0
+
+    for in_file in sorted(in_folder.glob("*.parquet")):
+        out_file = path_from_config(config, "interim") / "hourly" / in_file.name
+        if out_file.exists() and not force:
+            skipped += 1
+            continue
+
+        hourly = to_hourly(pd.read_parquet(in_file))
+        quarter_hours += int((hourly["n_rows"] == 4).sum())
+        partial_hours += int((~hourly["complete"]).sum())
+        hours_out += len(hourly)
+
+        out_file.parent.mkdir(parents=True, exist_ok=True)
+        hourly.to_parquet(out_file)
+        written += 1
+
+    out_folder = path_from_config(config, "interim") / "hourly"
+    return {
+        "produced": [f"{out_folder.relative_to(project_root())}/<dataset>_<zone>.parquet"],
+        "numbers": {
+            "files written / already there": f"{written} / {skipped}",
+            "hourly rows": f"{hours_out:,}",
+            "hours built from 4 quarter-hours": f"{quarter_hours:,}",
+            "partial hours (kept, marked incomplete)": partial_hours,
+        },
+    }
+
+
 SUBSTEPS = [
     Substep(
         name="utc",
@@ -185,5 +238,11 @@ SUBSTEPS = [
         title="Add delivery date and local hour, check daylight saving days",
         commit="Add DST handling with delivery date and local hour",
         run=clean_dst,
+    ),
+    Substep(
+        name="hourly",
+        title="Average 15-minute data into hours",
+        commit="Aggregate 15-minute data to hourly",
+        run=clean_hourly,
     ),
 ]

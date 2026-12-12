@@ -25,7 +25,8 @@
       "status": "in_progress",
       "substeps": {
         "utc": "2026-12-12T21:06:17",
-        "dst": "2026-12-12T21:07:00"
+        "dst": "2026-12-12T21:07:00",
+        "hourly": "2026-12-12T21:08:04"
       }
     },
     "build": {
@@ -47,8 +48,8 @@
   },
   "last_finished": {
     "stage": "clean",
-    "substep": "dst",
-    "at": 1797089820.516727,
-    "commit": "Add DST handling with delivery date and local hour"
+    "substep": "hourly",
+    "at": 1797089884.765333,
+    "commit": "Aggregate 15-minute data to hourly"
   }
 }
