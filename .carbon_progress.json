@@ -26,7 +26,8 @@
       "substeps": {
         "utc": "2026-12-12T21:06:17",
         "dst": "2026-12-12T21:07:00",
-        "hourly": "2026-12-12T21:08:04"
+        "hourly": "2026-12-12T21:08:04",
+        "gaps": "2026-12-12T21:21:36"
       }
     },
     "build": {
@@ -48,8 +49,8 @@
   },
   "last_finished": {
     "stage": "clean",
-    "substep": "hourly",
-    "at": 1797089884.765333,
-    "commit": "Aggregate 15-minute data to hourly"
+    "substep": "gaps",
+    "at": 1797090696.170079,
+    "commit": "Fill short gaps and flag long ones on a full hourly grid"
   }
 }

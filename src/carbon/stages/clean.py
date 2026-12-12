@@ -108,6 +108,53 @@ def to_hourly(frame: pd.DataFrame) -> pd.DataFrame:
     return add_local_time(hourly)
 
 
+def full_hour_index(config: dict) -> pd.DatetimeIndex:
+    """Every UTC hour whose CET delivery day lies inside the project period."""
+    start = pd.Timestamp(config["period"]["start"], tz=MARKET_TIMEZONE)
+    # DateOffset adds one calendar day; Timedelta(days=1) would add 24 hours and miss DST days.
+    end = pd.Timestamp(config["period"]["end"], tz=MARKET_TIMEZONE) + pd.DateOffset(days=1)
+    # Step through UTC hours: a range in local time would give 24 hours on DST days.
+    return pd.date_range(start.tz_convert("UTC"), end.tz_convert("UTC"), freq="h", inclusive="left")
+
+
+def fill_short_gaps(series: pd.Series, max_hours: int) -> pd.Series:
+    """Interpolate runs of missing values that are at most max_hours long.
+
+    Longer runs, and runs at the start or end of the series, stay missing.
+    (pandas' interpolate(limit=...) would fill the first hours of a long gap too.)
+    """
+    missing = series.isna()
+    run_id = (missing != missing.shift()).cumsum()
+    run_length = missing.groupby(run_id).transform("size")
+    short_gap = missing & (run_length <= max_hours)
+
+    interpolated = series.interpolate(method="time", limit_area="inside")
+    return series.where(~short_gap, interpolated)
+
+
+def handle_gaps(hourly: pd.DataFrame, full_index: pd.DatetimeIndex, max_hours: int) -> pd.DataFrame:
+    """Put a series on the full hourly grid and fill short gaps column by column.
+
+    Adds two flags: row_missing (the hour was absent in the source) and
+    filled (at least one value in the row was interpolated).
+    """
+    value_columns = [c for c in hourly.columns if c not in ("delivery_date", "local_hour", "n_rows", "complete")]
+    frame = hourly.reindex(full_index)
+    frame.index.name = "timestamp_utc"
+    frame["row_missing"] = frame["n_rows"].isna()
+
+    before = frame[value_columns].isna()
+    for column in value_columns:
+        # Columns that never report in a stretch (e.g. nuclear after 2023) stay empty.
+        frame[column] = fill_short_gaps(frame[column], max_hours)
+    frame["filled"] = (before & frame[value_columns].notna()).any(axis=1)
+
+    frame["n_rows"] = frame["n_rows"].fillna(0).astype(int)
+    frame["complete"] = frame["complete"].astype("boolean").fillna(False).astype(bool)
+    frame = frame.drop(columns=["delivery_date", "local_hour"])
+    return add_local_time(frame)
+
+
 def output_path(config: dict, substep: str, dataset: str, zone: str):
     return path_from_config(config, "interim") / substep / f"{dataset}_{zone}.parquet"
 
@@ -226,6 +273,46 @@ def clean_hourly(config: dict, force: bool) -> dict:
     }
 
 
+def clean_gaps(config: dict, force: bool) -> dict:
+    # Full hourly grid; short gaps filled, long gaps left missing and flagged.
+    in_folder = path_from_config(config, "interim") / "hourly"
+    full_index = full_hour_index(config)
+    max_hours = config["max_gap_hours"]
+    written, skipped = 0, 0
+    report = []
+
+    for in_file in sorted(in_folder.glob("*.parquet")):
+        out_file = path_from_config(config, "interim") / "gaps" / in_file.name
+        if out_file.exists() and not force:
+            skipped += 1
+            continue
+
+        frame = handle_gaps(pd.read_parquet(in_file), full_index, max_hours)
+        missing_rows = int(frame["row_missing"].sum())
+        filled_rows = int(frame["filled"].sum())
+        still_missing = int(frame["row_missing"].sum() - (frame["row_missing"] & frame["filled"]).sum())
+        if missing_rows:
+            report.append(f"{in_file.stem}: {missing_rows} absent, {filled_rows} filled, {still_missing} left")
+
+        out_file.parent.mkdir(parents=True, exist_ok=True)
+        frame.to_parquet(out_file)
+        written += 1
+
+    out_folder = path_from_config(config, "interim") / "gaps"
+    numbers = {
+        "files written / already there": f"{written} / {skipped}",
+        "hours per series": f"{len(full_index):,}",
+        "fill rule": f"interpolate gaps up to {max_hours} hours",
+    }
+    for line in report:
+        name, detail = line.split(": ", 1)
+        numbers[name] = detail
+    return {
+        "produced": [f"{out_folder.relative_to(project_root())}/<dataset>_<zone>.parquet"],
+        "numbers": numbers,
+    }
+
+
 SUBSTEPS = [
     Substep(
         name="utc",
@@ -244,5 +331,11 @@ SUBSTEPS = [
         title="Average 15-minute data into hours",
         commit="Aggregate 15-minute data to hourly",
         run=clean_hourly,
+    ),
+    Substep(
+        name="gaps",
+        title="Full hourly grid, fill short gaps, flag long ones",
+        commit="Fill short gaps and flag long ones on a full hourly grid",
+        run=clean_gaps,
     ),
 ]

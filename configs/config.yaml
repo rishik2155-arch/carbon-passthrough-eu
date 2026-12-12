@@ -61,6 +61,10 @@ lags:
   eua_days: 1
   fuel_days: 1
 
+# Missing hours: gaps up to this length are filled by straight-line interpolation,
+# longer gaps (outages, the 2025 Iberian blackout) stay missing.
+max_gap_hours: 3
+
 sources:
   entsoe: "https://transparency.entsoe.eu (token in .env as ENTSOE_API_KEY)"
   eua: "https://public.eex-group.com/eex/eua-auction-report/emission-spot-primary-market-auction-report-{year}-data.xlsx"
