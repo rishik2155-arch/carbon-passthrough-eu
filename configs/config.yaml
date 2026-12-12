@@ -65,6 +65,9 @@ lags:
 # longer gaps (outages, the 2025 Iberian blackout) stay missing.
 max_gap_hours: 3
 
+# Harmonised day-ahead price floor (EUR/MWh). Hours at the floor are flagged.
+price_floor: -500
+
 sources:
   entsoe: "https://transparency.entsoe.eu (token in .env as ENTSOE_API_KEY)"
   eua: "https://public.eex-group.com/eex/eua-auction-report/emission-spot-primary-market-auction-report-{year}-data.xlsx"

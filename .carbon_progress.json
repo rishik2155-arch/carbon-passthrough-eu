@@ -27,7 +27,8 @@
         "utc": "2026-12-12T21:06:17",
         "dst": "2026-12-12T21:07:00",
         "hourly": "2026-12-12T21:08:04",
-        "gaps": "2026-12-12T21:21:36"
+        "gaps": "2026-12-12T21:21:36",
+        "negative_prices": "2026-12-12T21:23:08"
       }
     },
     "build": {
@@ -49,8 +50,8 @@
   },
   "last_finished": {
     "stage": "clean",
-    "substep": "gaps",
-    "at": 1797090696.170079,
-    "commit": "Fill short gaps and flag long ones on a full hourly grid"
+    "substep": "negative_prices",
+    "at": 1797090788.215354,
+    "commit": "Flag negative and floor prices, table of negative hours by year"
   }
 }

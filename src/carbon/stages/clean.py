@@ -155,6 +155,27 @@ def handle_gaps(hourly: pd.DataFrame, full_index: pd.DatetimeIndex, max_hours: i
     return add_local_time(frame)
 
 
+def flag_price_hours(frame: pd.DataFrame, floor: float) -> pd.DataFrame:
+    """Add flags for negative prices and prices at the harmonised floor.
+
+    Negative prices are kept: they are real market outcomes. The flags let the
+    regressions drop or separate hours where renewables set the price.
+    """
+    frame = frame.copy()
+    frame["negative"] = frame["value"] < 0
+    frame["at_floor"] = frame["value"] <= floor + 0.01
+    return frame
+
+
+def negative_share_table(frames: dict) -> pd.DataFrame:
+    """Share of hours with a negative price, by zone (rows) and year (columns), in percent."""
+    shares = {}
+    for zone, frame in frames.items():
+        priced = frame[frame["value"].notna()]
+        shares[zone] = priced.groupby(priced["delivery_date"].dt.year)["negative"].mean() * 100
+    return pd.DataFrame(shares).T.round(2)
+
+
 def output_path(config: dict, substep: str, dataset: str, zone: str):
     return path_from_config(config, "interim") / substep / f"{dataset}_{zone}.parquet"
 
@@ -313,6 +334,51 @@ def clean_gaps(config: dict, force: bool) -> dict:
     }
 
 
+def clean_negative_prices(config: dict, force: bool) -> dict:
+    # Flag negative and floor prices for our zones and the neighbours; summary table by year.
+    in_folder = path_from_config(config, "interim") / "gaps"
+    out_folder = path_from_config(config, "interim") / "negative_prices"
+    table_file = path_from_config(config, "tables") / "negative_price_share.csv"
+    floor = config["price_floor"]
+    frames = {}
+    written, skipped = 0, 0
+
+    price_files = sorted(in_folder.glob("prices_*.parquet")) + sorted(in_folder.glob("crossborder_prices_*.parquet"))
+    for in_file in price_files:
+        zone = in_file.stem.replace("crossborder_prices_", "").replace("prices_", "")
+        out_file = out_folder / in_file.name
+        if out_file.exists() and not force:
+            frames[zone] = pd.read_parquet(out_file)
+            skipped += 1
+            continue
+
+        frame = flag_price_hours(pd.read_parquet(in_file), floor)
+        out_file.parent.mkdir(parents=True, exist_ok=True)
+        frame.to_parquet(out_file)
+        frames[zone] = frame
+        written += 1
+
+    table = negative_share_table(frames)
+    table_file.parent.mkdir(parents=True, exist_ok=True)
+    table.to_csv(table_file, index_label="zone")
+
+    numbers = {"files written / already there": f"{written} / {skipped}"}
+    for zone in config["countries"]:
+        frame = frames[zone]
+        numbers[f"{zone} negative hours"] = (
+            f"{int(frame['negative'].sum()):,} "
+            f"({frame['negative'].mean() * 100:.1f}%), at floor: {int(frame['at_floor'].sum())}, "
+            f"2026 share: {table.loc[zone].get(2026, float('nan')):.1f}%"
+        )
+    return {
+        "produced": [
+            f"{out_folder.relative_to(project_root())}/<prices file>.parquet",
+            str(table_file.relative_to(project_root())),
+        ],
+        "numbers": numbers,
+    }
+
+
 SUBSTEPS = [
     Substep(
         name="utc",
@@ -337,5 +403,11 @@ SUBSTEPS = [
         title="Full hourly grid, fill short gaps, flag long ones",
         commit="Fill short gaps and flag long ones on a full hourly grid",
         run=clean_gaps,
+    ),
+    Substep(
+        name="negative_prices",
+        title="Flag negative and floor prices",
+        commit="Flag negative and floor prices, table of negative hours by year",
+        run=clean_negative_prices,
     ),
 ]
