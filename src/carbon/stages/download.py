@@ -239,7 +239,9 @@ def download_eua(config: dict, force: bool) -> dict:
 
     downloaded = 0
     frames = []
-    for year in years_in_period(config):
+    # Include the year before the period so the one-day lag has a price on 1 January 2019.
+    years = years_in_period(config)
+    for year in [years[0] - 1] + years:
         if year in config["sources"]["eua_years_available"]:
             path = out_folder / "yearly" / f"eua_{year}.xlsx"
             downloaded += fetch_file(config["sources"]["eua"].format(year=year), path)
