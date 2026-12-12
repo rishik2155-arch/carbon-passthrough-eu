@@ -5,9 +5,15 @@ Here we join the years, move everything to UTC and check daylight saving days.
 Outputs go to data/interim/<sub-step>/<dataset>_<zone>.parquet.
 """
 
+from datetime import date, timedelta
+
 import pandas as pd
 
 from carbon.utils import Substep, path_from_config, project_root
+
+# The day-ahead market (SDAC) runs on Central European Time for all our zones,
+# including Spain and Portugal, so delivery days are counted in this time zone.
+MARKET_TIMEZONE = "Europe/Brussels"
 
 # ENTSO-E series downloaded per zone and year in the download stage.
 ENTSOE_DATASETS = [
@@ -49,6 +55,39 @@ def to_utc(frame: pd.DataFrame) -> pd.DataFrame:
     return frame
 
 
+def hours_in_local_day(day: date, timezone: str = MARKET_TIMEZONE) -> int:
+    """23 on the spring daylight saving day, 25 in autumn, 24 otherwise."""
+    start = pd.Timestamp(day, tz=timezone)
+    end = pd.Timestamp(day + timedelta(days=1), tz=timezone)
+    return int((end - start) / pd.Timedelta(hours=1))
+
+
+def add_local_time(frame: pd.DataFrame, timezone: str = MARKET_TIMEZONE) -> pd.DataFrame:
+    """Add the market delivery date and local hour (0 to 23) to a UTC-indexed frame.
+
+    On the autumn day the local hour 2 appears twice; in spring it is missing.
+    The UTC index stays the key, so no hour is lost or doubled.
+    """
+    frame = frame.copy()
+    local = frame.index.tz_convert(timezone)
+    frame["delivery_date"] = local.normalize().tz_localize(None)
+    frame["local_hour"] = local.hour
+    return frame
+
+
+def days_with_missing_hours(frame: pd.DataFrame, timezone: str = MARKET_TIMEZONE) -> pd.DataFrame:
+    """Compare the hours found per delivery day with the hours that day should have.
+
+    frame needs a UTC index and a delivery_date column (from add_local_time).
+    Hours are counted on the UTC clock, so 15-minute rows count once per hour.
+    """
+    hours = pd.Series(frame.index.floor("h"), index=frame.index)
+    found = hours.groupby(frame["delivery_date"].values).nunique()
+    days = pd.DataFrame({"found": found})
+    days["expected"] = [hours_in_local_day(day.date(), timezone) for day in days.index]
+    return days[days["found"] != days["expected"]]
+
+
 def output_path(config: dict, substep: str, dataset: str, zone: str):
     return path_from_config(config, "interim") / substep / f"{dataset}_{zone}.parquet"
 
@@ -88,11 +127,63 @@ def clean_utc(config: dict, force: bool) -> dict:
     }
 
 
+def clean_dst(config: dict, force: bool) -> dict:
+    # Add delivery date and local hour; flag days whose hour count does not fit the calendar.
+    in_folder = path_from_config(config, "interim") / "utc"
+    written, skipped = 0, 0
+    incomplete = {}
+    dst_days_ok = True
+
+    for in_file in sorted(in_folder.glob("*.parquet")):
+        dataset_zone = in_file.stem
+        out_file = path_from_config(config, "interim") / "dst" / in_file.name
+        if out_file.exists() and not force:
+            skipped += 1
+            continue
+
+        frame = add_local_time(pd.read_parquet(in_file))
+        # Keep only delivery days inside the project period (the raw pull runs one hour past the end).
+        first_day = pd.Timestamp(config["period"]["start"])
+        last_day = pd.Timestamp(config["period"]["end"])
+        frame = frame[frame["delivery_date"].between(first_day, last_day)]
+        bad_days = days_with_missing_hours(frame)
+        if len(bad_days):
+            incomplete[dataset_zone] = len(bad_days)
+        # A short or long day that appears as a bad day would mean our DST logic is off.
+        if (bad_days["found"] > bad_days["expected"]).any():
+            dst_days_ok = False
+
+        out_file.parent.mkdir(parents=True, exist_ok=True)
+        frame.to_parquet(out_file)
+        written += 1
+
+    numbers = {
+        "files written / already there": f"{written} / {skipped}",
+        "more hours than the calendar allows": "none" if dst_days_ok else "YES, check DST logic",
+    }
+    if incomplete:
+        worst = sorted(incomplete.items(), key=lambda item: -item[1])[:6]
+        numbers["series with incomplete days"] = len(incomplete)
+        numbers["most incomplete days"] = ", ".join(f"{name}: {count}" for name, count in worst)
+
+    out_folder = path_from_config(config, "interim") / "dst"
+    return {
+        "produced": [f"{out_folder.relative_to(project_root())}/<dataset>_<zone>.parquet"],
+        "numbers": numbers,
+    }
+
+
 SUBSTEPS = [
     Substep(
         name="utc",
         title="Join yearly files and convert timestamps to UTC",
         commit="Add clean stage: join yearly files and convert to UTC",
         run=clean_utc,
+    ),
+    Substep(
+        name="dst",
+        title="Add delivery date and local hour, check daylight saving days",
+        commit="Add DST handling with delivery date and local hour",
+        run=clean_dst,
     ),
 ]

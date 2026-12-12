@@ -24,7 +24,8 @@
     "clean": {
       "status": "in_progress",
       "substeps": {
-        "utc": "2026-12-12T21:06:17"
+        "utc": "2026-12-12T21:06:17",
+        "dst": "2026-12-12T21:07:00"
       }
     },
     "build": {
@@ -46,8 +47,8 @@
   },
   "last_finished": {
     "stage": "clean",
-    "substep": "utc",
-    "at": 1797089777.294943,
-    "commit": "Add clean stage: join yearly files and convert to UTC"
+    "substep": "dst",
+    "at": 1797089820.516727,
+    "commit": "Add DST handling with delivery date and local hour"
   }
 }
