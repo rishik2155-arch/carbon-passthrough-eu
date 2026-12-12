@@ -15,3 +15,24 @@ stages:
       - data/raw:
           persist: true
           cache: false
+
+  clean:
+    cmd: python -m carbon.repro clean --force
+    deps:
+      - data/raw
+      - src/carbon/stages/clean.py
+    params:
+      - configs/config.yaml:
+          - countries
+          - neighbours
+          - period
+          - lags
+          - max_gap_hours
+          - price_floor
+    outs:
+      - data/interim:
+          cache: false
+      - data/processed:
+          cache: false
+      - output/tables/negative_price_share.csv:
+          cache: false

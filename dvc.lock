@@ -9,8 +9,8 @@ stages:
       size: 10662
     - path: src/carbon/stages/download.py
       hash: md5
-      md5: 8a80f9c3347225a6b712f25f50a045b0
-      size: 17588
+      md5: 693b21cb9ad09b766f43313d6709b369
+      size: 17714
     params:
       configs/config.yaml:
         countries:
@@ -61,6 +61,63 @@ stages:
     outs:
     - path: data/raw
       hash: md5
-      md5: d1c47864a73db1833391a090b56227ec.dir
-      size: 84638789
+      md5: 0c902b9463b85af7f9ad6cf2dca6c3ab.dir
+      size: 84641594
       nfiles: 192
+  clean:
+    cmd: python -m carbon.repro clean --force
+    deps:
+    - path: data/raw
+      hash: md5
+      md5: 0c902b9463b85af7f9ad6cf2dca6c3ab.dir
+      size: 84641594
+      nfiles: 192
+    - path: src/carbon/stages/clean.py
+      hash: md5
+      md5: 2aaf7c2ea246b3e64a82ec49ec7a0ddc
+      size: 23148
+    params:
+      configs/config.yaml:
+        countries:
+        - DE_LU
+        - ES
+        - PL
+        lags:
+          eua_days: 1
+          fuel_days: 1
+        max_gap_hours: 3
+        neighbours:
+          DE_LU:
+          - FR
+          - NL
+          - AT
+          - PL
+          - CZ
+          - DK_1
+          ES:
+          - FR
+          - PT
+          PL:
+          - DE_LU
+          - CZ
+          - SK
+          - LT
+        period:
+          start: '2019-01-01'
+          end: '2026-11-30'
+        price_floor: -500
+    outs:
+    - path: data/interim
+      hash: md5
+      md5: 1f2f9ac5e9c7f0b54a6bf96049d5f0c5.dir
+      size: 220596863
+      nfiles: 91
+    - path: data/processed
+      hash: md5
+      md5: bf432cffdbf87722951c4abca0a930f6.dir
+      size: 23662865
+      nfiles: 3
+    - path: output/tables/negative_price_share.csv
+      hash: md5
+      md5: 1dd67e99c8a265801b33fedb14695fc3
+      size: 503
