@@ -22,8 +22,10 @@
       }
     },
     "clean": {
-      "status": "pending",
-      "substeps": {}
+      "status": "in_progress",
+      "substeps": {
+        "utc": "2026-12-12T21:06:17"
+      }
     },
     "build": {
       "status": "pending",
@@ -43,9 +45,9 @@
     }
   },
   "last_finished": {
-    "stage": "download",
-    "substep": "policy_events",
-    "at": 1797015971.804026,
-    "commit": "Add carbon policy event list and surprise download"
+    "stage": "clean",
+    "substep": "utc",
+    "at": 1797089777.294943,
+    "commit": "Add clean stage: join yearly files and convert to UTC"
   }
 }
