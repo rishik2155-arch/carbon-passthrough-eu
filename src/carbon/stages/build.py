@@ -4,6 +4,7 @@ Each sub-step reads the zone file from the step before, adds columns and writes
 data/processed/build_<zone>.parquet again. The first step starts from the panel.
 """
 
+import numpy as np
 import pandas as pd
 
 from carbon.utils import Substep, path_from_config, project_root
@@ -91,6 +92,35 @@ def add_supply_stack(frame: pd.DataFrame, stack: dict) -> pd.DataFrame:
     return frame
 
 
+def marginal_technology(frame: pd.DataFrame, merit_order: list[str]) -> pd.Series:
+    """Label each hour with the technology whose flexible block covers the last MW of fossil demand.
+
+    Walk the merit order adding flexible blocks; the first non-empty block where the
+    running total reaches fossil_demand is marginal (a demand exactly on an edge
+    belongs to the lower block).
+    - fossil_demand <= 0: no fossil plant is flexing, label "inframarginal".
+    - fossil_demand above the whole stack: the dearest block with room is marginal.
+    - fossil_demand missing: label missing.
+    """
+    demand = frame["fossil_demand"].to_numpy()
+    flex = np.column_stack([frame[f"flex_{tech}"].fillna(0).to_numpy() for tech in merit_order])
+    running_total = flex.cumsum(axis=1)
+
+    reaches = (running_total >= demand[:, None]) & (flex > 0)
+    first_reached = reaches.argmax(axis=1)
+    none_reached = ~reaches.any(axis=1)
+
+    # Dearest block with any room, for demand above the whole stack.
+    has_room = flex > 0
+    last_with_room = flex.shape[1] - 1 - has_room[:, ::-1].argmax(axis=1)
+    choice = np.where(none_reached, last_with_room, first_reached)
+
+    labels = np.array(merit_order, dtype=object)[choice]
+    labels = np.where(demand <= 0, "inframarginal", labels)
+    labels = np.where(np.isnan(demand), None, labels)
+    return pd.Series(labels, index=frame.index, name="marginal_tech")
+
+
 def build_path(config: dict, zone: str):
     return path_from_config(config, "processed") / f"build_{zone}.parquet"
 
@@ -141,6 +171,27 @@ def build_supply_stack(config: dict, force: bool) -> dict:
     return {"produced": produced, "numbers": numbers}
 
 
+def build_marginal_tech(config: dict, force: bool) -> dict:
+    # Label every hour with its price-setting technology (or "inframarginal").
+    merit_order = config["stack"]["merit_order"]
+    numbers = {}
+    produced = []
+    for zone in config["countries"]:
+        path = build_path(config, zone)
+        produced.append(str(path.relative_to(project_root())))
+        frame = pd.read_parquet(path)
+        frame["marginal_tech"] = marginal_technology(frame, merit_order)
+        frame.to_parquet(path)
+
+        share = frame["marginal_tech"].value_counts(normalize=True) * 100
+        price = frame.groupby("marginal_tech")["price"].mean()
+        numbers[zone] = ", ".join(
+            f"{tech} {share[tech]:.0f}% ({price[tech]:.0f} EUR)" for tech in share.index
+        )
+    numbers["format"] = "share of hours (mean price)"
+    return {"produced": produced, "numbers": numbers}
+
+
 SUBSTEPS = [
     Substep(
         name="residual_load",
@@ -153,5 +204,11 @@ SUBSTEPS = [
         title="Supply stack: floor, capacity and flexible block per fossil technology",
         commit="Add supply stack with data-based floors and capacities",
         run=build_supply_stack,
+    ),
+    Substep(
+        name="marginal_tech",
+        title="Marginal (price-setting) technology per hour",
+        commit="Add marginal technology per hour with tests",
+        run=build_marginal_tech,
     ),
 ]

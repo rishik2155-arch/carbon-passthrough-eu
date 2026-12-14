@@ -36,7 +36,8 @@
       "status": "in_progress",
       "substeps": {
         "residual_load": "2026-12-14T09:09:57",
-        "supply_stack": "2026-12-14T09:50:37"
+        "supply_stack": "2026-12-14T09:50:37",
+        "marginal_tech": "2026-12-14T10:31:41"
       }
     },
     "replicate": {
@@ -54,8 +55,8 @@
   },
   "last_finished": {
     "stage": "build",
-    "substep": "supply_stack",
-    "at": 1797222037.731792,
-    "commit": "Add supply stack with data-based floors and capacities"
+    "substep": "marginal_tech",
+    "at": 1797224501.793435,
+    "commit": "Add marginal technology per hour with tests"
   }
 }
