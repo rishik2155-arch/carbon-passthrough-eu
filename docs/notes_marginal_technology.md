@@ -64,6 +64,37 @@ use it later as a robustness filter.
   dearest.
 - Agreement between Idea 1 and Idea 2.
 
+## First results (Day 6)
+
+Share of hours by label, 2019 to 2026, with the mean price in those hours:
+
+| Zone | inframarginal | lignite | hard coal | gas |
+|---|---|---|---|---|
+| DE_LU | 5% (16 EUR) | 35% (56 EUR) | 34% (112 EUR) | 26% (152 EUR) |
+| ES | 5% (33 EUR) | 0% | 10% (43 EUR) | 85% (91 EUR) |
+| PL | 4% (51 EUR) | 36% (87 EUR) | 58% (140 EUR) | 2% (234 EUR) |
+
+In every zone, the mean price rises in merit order, which is a good sign. The DE
+lignite share looked too high, so we checked it three ways:
+
+- **Settings.** Across 7, 30 and 90 day windows and floor quantiles of 0.05 and
+  0.20, DE lignite stays between 26% and 39%. It is not an artefact of the settings.
+- **Load following.** In hours labelled lignite, lignite runs at about half its
+  capacity and moves the most when residual load moves (slope 0.14, against 0.09
+  for gas). Lignite really is ramping in these hours.
+- **Price against lignite cost** (0.98 tCO2/MWh times EUA, plus about 5 EUR):
+  - In 2019, 2021 and 2022, the price in lignite hours matches lignite cost (for
+    example 29 against 29 EUR in 2019).
+  - In 2020 and 2023 to 2026, the price is 8 to 15 EUR below it (for example 54
+    against 68 EUR in 2024). In those hours lignite is being pushed down, but
+    something cheaper (imports, renewables) sets the price.
+
+So the quantity view cannot tell "ramping down below cost" from "setting the
+price". **Fix planned for Day 7:** once `fuel_cost` gives each technology's
+marginal cost, `mef_check` will move a label down the merit order when the price is
+clearly below that technology's cost. That turns the cost view into a filter on
+the quantity view.
+
 ## The instrument
 
 The residual load forecast (load forecast minus wind and solar forecasts) is known
