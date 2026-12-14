@@ -1,74 +1,71 @@
 # Notes: which technology sets the price?
 
 The pass-through regression needs e_m, the emission rate of the price-setting
-(marginal) technology in each hour. Fabra and Reguant (2014) read the marginal
-unit straight from Spanish bid data. We do not have bids for DE, ES and PL, so we
-infer the marginal technology from public quantities.
+(marginal) technology in each hour. Bid data would show the marginal unit directly,
+but we only have public ENTSO-E quantities for DE, ES and PL, so we infer it.
 
-## What we follow
+Background reading: the general idea that the marginal technology can be inferred
+from load and generation data goes back to merit-order reasoning used in, among
+others, Germerhausen and Wölfing (2020). Our method below is our own design for
+hourly data across three zones, and it uses no fixed outside numbers.
 
-Germerhausen and Wölfing (2020, "How marginal is lignite?", ZEW DP 19-031,
-Energy Policy) give two simple, data-only approaches:
+## Idea 1: where does fossil demand land in the stack?
 
-1. **Residual load.** Subtract output from cheaper (inframarginal) technologies from
-   load. A technology is marginal when that residual falls inside its available
-   capacity: cheaper ones are not enough, dearer ones are not needed.
-2. **Marginal cost.** A technology is marginal on days when the daily average price
-   lies between its marginal cost and that of the next dearer technology.
+Think of the dispatchable fossil fleet (lignite, hard coal, gas, oil) as a stack
+of blocks in merit order. Each block has two parts:
 
-Their German results (Jul 2015 to Jul 2017): lignite is marginal in 3.1% of hours
-(7.7% once must-run capacity is taken into account), and on 5.9% of days with the
-cost approach. So lignite is rarely price-setting, even though it is a large share
-of output.
+- **Floor:** output the technology keeps up whatever the price (CHP, minimum load,
+  ramping limits). We measure it from the data: the low end of its recent output
+  (5th percentile over the last 30 days).
+- **Flexible part:** the room above the floor up to its recent top output (maximum
+  over the last 30 days).
 
-Points we take from them:
+In each hour, fossil demand above the floors is `D_h = fossil output - sum of
+floors`. We fill the flexible parts in merit order, and the block where `D_h` runs
+out is the marginal technology. If `D_h` is zero or below, no fossil plant is
+flexing, and the hour is `inframarginal` (renewables, nuclear or hydro set the
+price, e_m = 0).
 
-- Must-run matters. Part of each fleet (CHP, ramping limits, block bids) runs
-  regardless of price and cannot set it. Leaving it out roughly halves the share of
-  hours where lignite looks marginal.
-- Running both approaches side by side is a useful check, since each has its own
-  weak spots.
+Why our own floors and capacities: fixed must-run studies exist for Germany only,
+and availability reports are patchy. Rolling data-based values work the same way
+in all three zones and follow plant closures over time.
 
-## Our version (residual load approach, hourly)
+## Idea 2: which technology follows the load? (our check)
 
-For each zone, day d and dispatchable technology k (lignite, hard coal, gas, oil):
+The marginal technology is the one that moves when demand moves. Within each day,
+when residual load rises from one hour to the next, some technology picks up the
+extra demand. For each hour we look at the change in each fossil technology's
+output against the change in residual load, over a short window (three hours
+either side). The technology carrying most of the change is the load follower.
 
-- **Available capacity** `cap_k`: the highest hourly output of k over the last 30
-  days. ENTSO-E availability data is patchy, so like the paper's fallback we use
-  observed output as a proxy.
-- **Must-run** `mr_k`: the 5th percentile of k's hourly output over the last 30
-  days. This replaces the Consentec (2016) constants, which exist for Germany only.
-- **Flexible block** `flex_k = cap_k - mr_k`.
-- **Fossil demand** in hour h: `D_h = sum_k gen_k,h - sum_k mr_k`. Using actual
-  fossil output handles imports and exports implicitly. The paper adds scheduled
-  net flows, which we did not download.
-- **Marginal technology:** walk the merit order. The first k where the cumulative
-  flexible capacity reaches `D_h` is marginal.
-  - If `D_h <= 0`, no fossil plant is flexing and the hour is labelled
-    `inframarginal` (renewables, nuclear or hydro set the price, e_m = 0).
-  - If `D_h` is above the whole stack, the last technology is marginal.
+Idea 2 does not depend on capacities or a merit order at all, so it is a fair
+check on Idea 1. Where the two agree, we trust the label more. It runs in the
+`build.mef_check` step (Day 7), which reports the agreement rate per zone. We
+use it later as a robustness filter.
 
-The merit order is fixed for now (lignite, hard coal, gas, oil). Day 7 adds fuel
-costs, and the coal and gas order can then switch with fuel prices, which happened
-in 2020 and again in 2023 to 2024.
+## Known limits
 
-Hydro reservoirs and pumped storage price at a water value, not at fuel cost. We
-leave them out of the stack. In Spain they often set the price, so ES hours
-labelled `inframarginal` will partly be hydro.
+- **Fixed merit order:** lignite, hard coal, gas, oil for now. Day 7 adds fuel
+  costs, so the coal and gas order can switch when gas gets cheaper than coal (as
+  in 2020 and parts of 2023 to 2024).
+- **Hydro and storage:** these price at a water value, not at fuel cost, so they are
+  left out of the stack. In Spain they often set the price, so ES `inframarginal`
+  hours will partly be hydro.
+- **Imports and exports:** these are not modelled directly. Using actual fossil
+  output captures them in part.
 
-## Checks we will run
+## Checks
 
-- Share of hours by marginal technology, per zone and year. We expect:
-  - PL: coal (hard coal or lignite) most of the time.
-  - DE: gas and hard coal, with lignite rare.
+- Share of hours by marginal technology, per zone and year. Prior expectation:
+  - PL: coal most of the time.
+  - DE: gas and hard coal, with lignite less often.
   - ES: gas, plus many inframarginal hours from 2023.
-- Average price by marginal label: `inframarginal` hours should be cheap or
-  negative, and gas hours the most expensive.
-- On Day 7, the cost approach as a cross-check: daily price against the marginal
-  cost band of the labelled technology.
+- Average price by label: `inframarginal` should be the cheapest and gas the
+  dearest.
+- Agreement between Idea 1 and Idea 2.
 
 ## The instrument
 
 The residual load forecast (load forecast minus wind and solar forecasts) is known
-before the auction and does not depend on the price. Bins of it serve as
-instruments for e_m in the 2SLS step.
+before the auction and does not depend on the price. Bins of it instrument e_m in
+the 2SLS step.
