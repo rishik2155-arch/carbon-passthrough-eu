@@ -35,7 +35,8 @@
     "build": {
       "status": "in_progress",
       "substeps": {
-        "residual_load": "2026-12-14T09:09:57"
+        "residual_load": "2026-12-14T09:09:57",
+        "supply_stack": "2026-12-14T09:50:37"
       }
     },
     "replicate": {
@@ -53,8 +54,8 @@
   },
   "last_finished": {
     "stage": "build",
-    "substep": "residual_load",
-    "at": 1797219597.130206,
-    "commit": "Add build stage: residual load forecast"
+    "substep": "supply_stack",
+    "at": 1797222037.731792,
+    "commit": "Add supply stack with data-based floors and capacities"
   }
 }

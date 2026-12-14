@@ -44,6 +44,53 @@ def residual_load(frame: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
     return frame["load_fc"] - total_variable, any_filled
 
 
+def technology_output(frame: pd.DataFrame, columns: list[str]) -> pd.Series:
+    """Sum of the ENTSO-E columns that make up one technology (MW).
+
+    Columns a zone does not report count as zero. An hour where every reported
+    column is missing stays missing.
+    """
+    present = [c for c in columns if c in frame.columns]
+    if not present:
+        return pd.Series(0.0, index=frame.index)
+    return frame[present].sum(axis=1, min_count=1)
+
+
+def floor_and_capacity(output: pd.Series, window_days: int, floor_quantile: float) -> tuple[pd.Series, pd.Series]:
+    """Rolling floor (low quantile) and capacity (maximum) of hourly output over the past window.
+
+    The window looks back only, including the current hour, so a plant closure
+    shows up in capacity within one window.
+    """
+    rolling = output.rolling(f"{window_days}D", min_periods=24)
+    floor = rolling.quantile(floor_quantile)
+    capacity = rolling.max()
+    return floor, capacity
+
+
+def add_supply_stack(frame: pd.DataFrame, stack: dict) -> pd.DataFrame:
+    """Add output, floor, capacity and flexible block per technology, plus fossil demand.
+
+    flex = capacity - floor (never below zero).
+    fossil_demand = fossil output above the floors, the amount the flexible blocks must cover.
+    """
+    frame = frame.copy()
+    fossil_output = pd.Series(0.0, index=frame.index)
+    fossil_floor = pd.Series(0.0, index=frame.index)
+    for tech in stack["merit_order"]:
+        output = technology_output(frame, stack["columns"][tech])
+        floor, capacity = floor_and_capacity(output, stack["window_days"], stack["floor_quantile"])
+        frame[f"out_{tech}"] = output
+        frame[f"floor_{tech}"] = floor
+        frame[f"cap_{tech}"] = capacity
+        frame[f"flex_{tech}"] = (capacity - floor).clip(lower=0)
+        fossil_output = fossil_output + output
+        fossil_floor = fossil_floor + floor
+    frame["fossil_output"] = fossil_output
+    frame["fossil_demand"] = fossil_output - fossil_floor
+    return frame
+
+
 def build_path(config: dict, zone: str):
     return path_from_config(config, "processed") / f"build_{zone}.parquet"
 
@@ -73,11 +120,38 @@ def build_residual_load(config: dict, force: bool) -> dict:
     return {"produced": produced, "numbers": numbers}
 
 
+def build_supply_stack(config: dict, force: bool) -> dict:
+    # Floors, capacities and flexible blocks per fossil technology, hour by hour.
+    stack = config["stack"]
+    numbers = {"window / floor quantile": f"{stack['window_days']} days / {stack['floor_quantile']}"}
+    produced = []
+    for zone in config["countries"]:
+        path = build_path(config, zone)
+        produced.append(str(path.relative_to(project_root())))
+        frame = add_supply_stack(pd.read_parquet(path), stack)
+        frame.to_parquet(path)
+
+        parts = []
+        for tech in stack["merit_order"]:
+            cap = frame[f"cap_{tech}"].mean() / 1000
+            floor_share = (frame[f"floor_{tech}"] / frame[f"cap_{tech}"]).mean() * 100
+            if cap >= 0.05:
+                parts.append(f"{tech} cap {cap:.1f} GW floor {floor_share:.0f}%")
+        numbers[zone] = ", ".join(parts)
+    return {"produced": produced, "numbers": numbers}
+
+
 SUBSTEPS = [
     Substep(
         name="residual_load",
         title="Residual load forecast (load minus wind and solar forecasts)",
         commit="Add build stage: residual load forecast",
         run=build_residual_load,
+    ),
+    Substep(
+        name="supply_stack",
+        title="Supply stack: floor, capacity and flexible block per fossil technology",
+        commit="Add supply stack with data-based floors and capacities",
+        run=build_supply_stack,
     ),
 ]

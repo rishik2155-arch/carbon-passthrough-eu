@@ -56,6 +56,18 @@ technologies:
   renewable: {heat_rate: 0.0,  fuel_emission_factor: 0.0,   fuel: none}
   hydro:     {heat_rate: 0.0,  fuel_emission_factor: 0.0,   fuel: none}
 
+# Supply stack for the marginal technology (see docs/notes_marginal_technology.md).
+# Floors and capacities come from each zone's own recent output.
+stack:
+  window_days: 30        # look-back for floor and capacity
+  floor_quantile: 0.05   # floor = low end of recent output
+  merit_order: [lignite, hard_coal, gas, oil]
+  columns:
+    lignite:   [gen_fossil_brown_coal_lignite]
+    hard_coal: [gen_fossil_hard_coal, gen_fossil_coal_derived_gas]
+    gas:       [gen_fossil_gas]
+    oil:       [gen_fossil_oil, gen_fossil_oil_shale, gen_fossil_peat]
+
 # Data rules
 lags:
   eua_days: 1
