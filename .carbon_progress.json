@@ -33,8 +33,10 @@
       }
     },
     "build": {
-      "status": "pending",
-      "substeps": {}
+      "status": "in_progress",
+      "substeps": {
+        "residual_load": "2026-12-14T09:09:57"
+      }
     },
     "replicate": {
       "status": "pending",
@@ -50,9 +52,9 @@
     }
   },
   "last_finished": {
-    "stage": "clean",
-    "substep": "merge_panel",
-    "at": 1797090852.30517,
-    "commit": "Merge hourly panel per zone with lagged EUA and fuel prices"
+    "stage": "build",
+    "substep": "residual_load",
+    "at": 1797219597.130206,
+    "commit": "Add build stage: residual load forecast"
   }
 }
