@@ -19,7 +19,8 @@
         "gas_ttf": "2026-12-12T00:35:18",
         "coal_api2": "2026-12-12T00:35:40",
         "policy_events": "2026-12-12T00:36:11",
-        "eurusd": "2026-12-16T22:28:30"
+        "eurusd": "2026-12-16T22:28:30",
+        "eurpln": "2026-12-16T22:35:52"
       }
     },
     "clean": {
@@ -57,9 +58,9 @@
     }
   },
   "last_finished": {
-    "stage": "build",
-    "substep": "fuel_cost",
-    "at": 1797440355.047393,
-    "commit": "Add fuel and carbon cost per technology"
+    "stage": "download",
+    "substep": "eurpln",
+    "at": 1797440752.680236,
+    "commit": "Add ECB EUR/PLN rate for early Polish prices"
   }
 }

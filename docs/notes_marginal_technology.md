@@ -72,7 +72,10 @@ Share of hours by label, 2019 to 2026, with the mean price in those hours:
 |---|---|---|---|---|
 | DE_LU | 5% (16 EUR) | 35% (56 EUR) | 34% (112 EUR) | 26% (152 EUR) |
 | ES | 5% (33 EUR) | 0% | 10% (43 EUR) | 85% (91 EUR) |
-| PL | 4% (51 EUR) | 36% (87 EUR) | 58% (140 EUR) | 2% (234 EUR) |
+| PL | 4% (41 EUR) | 36% (69 EUR) | 58% (118 EUR) | 2% (228 EUR) |
+
+The PL prices were corrected on 16 Dec: ENTSO-E reports them in PLN until
+19 Nov 2019, and the first version of this table read them as EUR.
 
 In every zone, the mean price rises in merit order, which is a good sign. The DE
 lignite share looked too high, so we checked it three ways:

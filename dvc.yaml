@@ -29,6 +29,7 @@ stages:
           - lags
           - max_gap_hours
           - price_floor
+          - pln_prices
     outs:
       - data/interim:
           cache: false

@@ -156,6 +156,19 @@ def handle_gaps(hourly: pd.DataFrame, full_index: pd.DatetimeIndex, max_hours: i
     return add_local_time(frame)
 
 
+def pln_to_eur(frame: pd.DataFrame, pln_per_eur: pd.Series, last_delivery_date: str) -> pd.DataFrame:
+    """Convert prices up to and including last_delivery_date from PLN to EUR.
+
+    Uses the ECB rate known on the day before delivery, when the auction ran.
+    """
+    frame = frame.copy()
+    in_pln = frame["delivery_date"] <= pd.Timestamp(last_delivery_date)
+    rate = lagged_daily(pln_per_eur, frame["delivery_date"], 1)
+    frame["converted_from_pln"] = in_pln
+    frame.loc[in_pln, "value"] = frame.loc[in_pln, "value"] / rate[in_pln]
+    return frame
+
+
 def flag_price_hours(frame: pd.DataFrame, floor: float) -> pd.DataFrame:
     """Add flags for negative prices and prices at the harmonised floor.
 
@@ -421,11 +434,13 @@ def clean_gaps(config: dict, force: bool) -> dict:
 
 
 def clean_negative_prices(config: dict, force: bool) -> dict:
-    # Flag negative and floor prices for our zones and the neighbours; summary table by year.
+    # Put early PL prices in EUR, flag negative and floor prices, and write a summary table by year.
     in_folder = path_from_config(config, "interim") / "gaps"
     out_folder = path_from_config(config, "interim") / "negative_prices"
     table_file = path_from_config(config, "tables") / "negative_price_share.csv"
     floor = config["price_floor"]
+    pln = config["pln_prices"]
+    pln_per_eur = pd.read_parquet(path_from_config(config, "raw") / "fx" / "eurpln.parquet")["pln_per_eur"]
     frames = {}
     written, skipped = 0, 0
 
@@ -438,7 +453,10 @@ def clean_negative_prices(config: dict, force: bool) -> dict:
             skipped += 1
             continue
 
-        frame = flag_price_hours(pd.read_parquet(in_file), floor)
+        frame = pd.read_parquet(in_file)
+        if zone == pln["zone"]:
+            frame = pln_to_eur(frame, pln_per_eur, pln["last_delivery_date"])
+        frame = flag_price_hours(frame, floor)
         out_file.parent.mkdir(parents=True, exist_ok=True)
         frame.to_parquet(out_file)
         frames[zone] = frame
