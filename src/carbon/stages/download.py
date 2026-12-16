@@ -340,25 +340,25 @@ def download_coal_api2(config: dict, force: bool) -> dict:
     return result
 
 
-def download_eurusd(config: dict, force: bool) -> dict:
-    # ECB euro reference rate (USD per EUR), needed to turn coal prices into EUR.
+def download_ecb_rate(config: dict, force: bool, name: str, column: str) -> dict:
+    """One ECB euro reference rate (foreign currency per EUR), cached as data/raw/fx/<name>.parquet."""
     folder = path_from_config(config, "raw") / "fx"
-    csv_path = folder / "ecb_eurusd.csv"
+    csv_path = folder / f"ecb_{name}.csv"
     if force and csv_path.exists():
         csv_path.unlink()
     # One month early, so the one-day lag has a value on day one.
     start = (pd.Timestamp(config["period"]["start"]) - pd.DateOffset(months=1)).date()
     end = config["period"]["end"]
-    url = f"{config['sources']['eurusd']}?startPeriod={start}&endPeriod={end}&format=csvdata"
+    url = f"{config['sources'][name]}?startPeriod={start}&endPeriod={end}&format=csvdata"
     fetch_file(url, csv_path)
 
     raw = pd.read_csv(csv_path, parse_dates=["TIME_PERIOD"])
-    rates = raw.rename(columns={"TIME_PERIOD": "date", "OBS_VALUE": "usd_per_eur"})
-    rates = rates.set_index("date")[["usd_per_eur"]].dropna().sort_index()
-    out_file = folder / "eurusd.parquet"
+    rates = raw.rename(columns={"TIME_PERIOD": "date", "OBS_VALUE": column})
+    rates = rates.set_index("date")[[column]].dropna().sort_index()
+    out_file = folder / f"{name}.parquet"
     rates.to_parquet(out_file)
 
-    rate = rates["usd_per_eur"]
+    rate = rates[column]
     return {
         "produced": [str(out_file.relative_to(project_root()))],
         "numbers": {
@@ -367,6 +367,16 @@ def download_eurusd(config: dict, force: bool) -> dict:
             "mean by year": ", ".join(f"{y}: {v:.3f}" for y, v in rate.groupby(rate.index.year).mean().items()),
         },
     }
+
+
+def download_eurusd(config: dict, force: bool) -> dict:
+    # USD per EUR, needed to turn coal prices into EUR.
+    return download_ecb_rate(config, force, "eurusd", "usd_per_eur")
+
+
+def download_eurpln(config: dict, force: bool) -> dict:
+    # PLN per EUR, needed because ENTSO-E has PL prices in PLN until 19 Nov 2019.
+    return download_ecb_rate(config, force, "eurpln", "pln_per_eur")
 
 
 def download_policy_events(config: dict, force: bool) -> dict:
@@ -469,5 +479,11 @@ SUBSTEPS = [
         title="EUR/USD reference rate (ECB)",
         commit="Add ECB EUR/USD rate for coal prices",
         run=download_eurusd,
+    ),
+    Substep(
+        name="eurpln",
+        title="EUR/PLN reference rate (ECB)",
+        commit="Add ECB EUR/PLN rate for early Polish prices",
+        run=download_eurpln,
     ),
 ]

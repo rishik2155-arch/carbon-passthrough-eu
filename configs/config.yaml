@@ -90,6 +90,12 @@ max_gap_hours: 3
 # Harmonised day-ahead price floor (EUR/MWh). Hours at the floor are flagged.
 price_floor: -500
 
+# ENTSO-E gives PL day-ahead prices in PLN up to this delivery date, then in EUR.
+# Checked against the currency tag in the raw ENTSO-E answers.
+pln_prices:
+  zone: PL
+  last_delivery_date: "2019-11-19"
+
 sources:
   entsoe: "https://transparency.entsoe.eu (token in .env as ENTSOE_API_KEY)"
   eua: "https://public.eex-group.com/eex/eua-auction-report/emission-spot-primary-market-auction-report-{year}-data.xlsx"
@@ -105,6 +111,8 @@ sources:
   coal_monthly: "https://thedocs.worldbank.org/en/doc/74e8be41ceb20fa0da750cda2f6b9e4e-0050012026/related/CMO-Historical-Data-Monthly.xlsx"
   # ECB euro reference rate, US dollars per euro, working days. Converts coal to EUR.
   eurusd: "https://data-api.ecb.europa.eu/service/data/EXR/D.USD.EUR.SP00.A"
+  # Same for Polish zloty per euro. Converts early PL prices to EUR.
+  eurpln: "https://data-api.ecb.europa.eu/service/data/EXR/D.PLN.EUR.SP00.A"
   # Carbon policy surprises to Jul 2024 (Bauer, Kaenzig and Rudebusch update, CC BY 4.0).
   policy_surprises: "https://raw.githubusercontent.com/dkaenzig/carbon-policy-surprises-update/main/carbon-policy-surprises.xlsx"
   # Our own list of later EU ETS events from official EU pages (committed, no surprise values yet).
@@ -131,9 +139,10 @@ plan:
   - day: 3
     focus: "Download generation, neighbour prices, EUA, fuels, events"
     substeps: [download.generation, download.crossborder_prices, download.eua,
-               download.gas_ttf, download.coal_api2, download.policy_events, download.eurusd]
+               download.gas_ttf, download.coal_api2, download.policy_events, download.eurusd,
+               download.eurpln]
     notes: ["Find a 2019 EUA source; EEX public auction files start in 2020.",
-            "download.eurusd was added later, on Day 8, when the fuel costs needed it."]
+            "download.eurusd and download.eurpln were added later, on Day 8."]
   - day: 4
     focus: "Cleaning: UTC, DST, 15-minute to hourly"
     substeps: [clean.utc, clean.dst, clean.hourly]
