@@ -1,0 +1,13 @@
+zone,label,inframarginal,lignite,hard_coal,gas,oil
+DE_LU,fixed_order,4.8,35.4,33.9,25.9,0.1
+DE_LU,cost_order,4.8,34.8,28.3,32.1,0.1
+DE_LU,price_checked,16.8,28.1,28.0,27.0,0.1
+DE_LU,load_follower,0.0,34.1,22.6,42.8,0.4
+ES,fixed_order,5.0,0.2,9.7,85.0,0.2
+ES,cost_order,5.0,0.2,6.4,88.2,0.2
+ES,price_checked,38.6,0.2,11.5,49.4,0.2
+ES,load_follower,0.0,0.0,3.5,93.2,3.3
+PL,fixed_order,3.8,36.2,57.8,2.2,0.0
+PL,cost_order,3.8,36.6,53.3,6.2,0.0
+PL,price_checked,8.8,37.5,47.8,5.8,0.0
+PL,load_follower,0.0,36.3,57.8,5.3,0.6

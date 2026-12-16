@@ -39,15 +39,16 @@ output against the change in residual load, over a short window (three hours
 either side). The technology carrying most of the change is the load follower.
 
 Idea 2 does not depend on capacities or a merit order at all, so it is a fair
-check on Idea 1. Where the two agree, we trust the label more. It runs in the
+check on Idea 1. Where the two agree, we trust the label more. Agreement must be
+compared with chance: if gas is nearly the only fossil plant, any method agrees. It runs in the
 `build.mef_check` step (Day 7), which reports the agreement rate per zone. We
 use it later as a robustness filter.
 
 ## Known limits
 
-- **Fixed merit order:** lignite, hard coal, gas, oil for now. Day 7 adds fuel
-  costs, so the coal and gas order can switch when gas gets cheaper than coal (as
-  in 2020 and parts of 2023 to 2024).
+- **Merit order:** the first version is fixed (lignite, hard coal, gas, oil). The
+  final label orders technologies by running cost each day, so coal and gas can
+  swap when gas gets cheaper than coal (87% of hours in 2020).
 - **Hydro and storage:** these price at a water value, not at fuel cost, so they are
   left out of the stack. In Spain they often set the price, so ES `inframarginal`
   hours will partly be hydro.
@@ -93,10 +94,35 @@ lignite share looked too high, so we checked it three ways:
     something cheaper (imports, renewables) sets the price.
 
 So the quantity view cannot tell "ramping down below cost" from "setting the
-price". **Fix planned for Day 7:** once `fuel_cost` gives each technology's
-marginal cost, `mef_check` will move a label down the merit order when the price is
-clearly below that technology's cost. That turns the cost view into a filter on
-the quantity view.
+price". The cost view below helps to tell them apart.
+
+## Final label and checks (Day 7)
+
+**Main label (`marginal_tech_cost`, used for `e_m` and `fuel_cost`).** Same stack,
+but ordered by running cost. It uses quantities and costs only, never the price.
+
+**Why the price does not enter the main label.** We first planned to move a label
+down whenever the price was below that technology's cost. But the price is the
+outcome of the regression. Choosing `e_m` by looking at the price would build part
+of the answer into the data. So that version (`marginal_tech_price_checked`) is kept
+for robustness checks only.
+
+| Zone | Labels changed by cost order | Price more than 10 EUR below cost | Agrees with load follower | Expected by chance |
+|---|---|---|---|---|
+| DE_LU | 19% | 19% | 54% | 34% |
+| ES | 5% | 42% | 88% | 87% |
+| PL | 5% | 11% | 59% | 46% |
+
+- **DE and PL:** agreement beats chance in every year. The load follower puts DE
+  lignite at 34% of hours, close to our 35%, without using any merit order.
+- **ES:** the load follower cannot confirm the label, because gas is almost the only
+  fossil plant. From 2022 on, the price is below gas cost in 53% to 73% of hours,
+  and since 2024 in about 80% of midday hours. Gas plants then run for reasons other
+  than the day-ahead price (likely grid security), or have cheaper gas than TTF
+  suggests (the 2022 to 2023 price cap). **ES results need this caveat, and should
+  also be shown with the price-checked label.**
+- **Tolerance:** with 5 or 20 EUR instead of 10, the share of hours below cost is 26%
+  or 12% in DE, 47% or 36% in ES, and 14% or 8% in PL.
 
 ## The instrument
 

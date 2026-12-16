@@ -71,6 +71,12 @@ stack:
   # gas plants, and most of the fleet is combined cycle, so gas uses the CCGT values.
   plant_type: {lignite: lignite, hard_coal: hard_coal, gas: ccgt, oil: oil}
 
+# Checks on the marginal technology label.
+mef_check:
+  price_tolerance: 10      # EUR/MWh the price may sit below running cost
+  follow_hours: 3          # load following looks this many hours either side
+  min_load_range: 1000     # MW; with a flatter residual load there is nothing to follow
+
 # Turning quoted fuel prices into EUR per MWh of fuel (net energy, as used by heat_rate).
 fuel_prices:
   coal_mwh_per_tonne: 6.978    # API2 standard: 6,000 kcal/kg net

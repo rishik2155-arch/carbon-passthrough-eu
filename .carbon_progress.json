@@ -41,7 +41,8 @@
         "supply_stack": "2026-12-14T09:50:37",
         "marginal_tech": "2026-12-14T10:31:41",
         "emission_intensity": "2026-12-16T21:47:04",
-        "fuel_cost": "2026-12-16T22:29:15"
+        "fuel_cost": "2026-12-16T22:29:15",
+        "mef_check": "2026-12-16T23:17:06"
       }
     },
     "replicate": {
@@ -58,9 +59,9 @@
     }
   },
   "last_finished": {
-    "stage": "download",
-    "substep": "eurpln",
-    "at": 1797440752.680236,
-    "commit": "Add ECB EUR/PLN rate for early Polish prices"
+    "stage": "build",
+    "substep": "mef_check",
+    "at": 1797443226.299124,
+    "commit": "Add cost-based merit order and marginal technology checks"
   }
 }
