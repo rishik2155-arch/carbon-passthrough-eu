@@ -67,6 +67,9 @@ stack:
     hard_coal: [gen_fossil_hard_coal, gen_fossil_coal_derived_gas]
     gas:       [gen_fossil_gas]
     oil:       [gen_fossil_oil, gen_fossil_oil_shale, gen_fossil_peat]
+  # Which entry of `technologies` describes each stack block. ENTSO-E does not split
+  # gas plants, and most of the fleet is combined cycle, so gas uses the CCGT values.
+  plant_type: {lignite: lignite, hard_coal: hard_coal, gas: ccgt, oil: oil}
 
 # Data rules
 lags:

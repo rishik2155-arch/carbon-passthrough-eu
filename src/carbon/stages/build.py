@@ -121,6 +121,18 @@ def marginal_technology(frame: pd.DataFrame, merit_order: list[str]) -> pd.Serie
     return pd.Series(labels, index=frame.index, name="marginal_tech")
 
 
+def emission_rates(config: dict) -> dict:
+    """CO2 per MWh of electricity (t/MWh) for each stack block, plus 0 for inframarginal hours.
+
+    Rate = heat rate (MWh fuel per MWh electricity) times fuel emission factor (t CO2 per MWh fuel).
+    """
+    rates = {"inframarginal": 0.0}
+    for tech, plant in config["stack"]["plant_type"].items():
+        values = config["technologies"][plant]
+        rates[tech] = values["heat_rate"] * values["fuel_emission_factor"]
+    return rates
+
+
 def build_path(config: dict, zone: str):
     return path_from_config(config, "processed") / f"build_{zone}.parquet"
 
@@ -192,6 +204,26 @@ def build_marginal_tech(config: dict, force: bool) -> dict:
     return {"produced": produced, "numbers": numbers}
 
 
+def build_emission_intensity(config: dict, force: bool) -> dict:
+    # e_m: emission rate of the marginal technology in each hour.
+    rates = emission_rates(config)
+    numbers = {"rates (tCO2/MWh)": ", ".join(f"{k} {v:.2f}" for k, v in rates.items())}
+    produced = []
+    for zone in config["countries"]:
+        path = build_path(config, zone)
+        produced.append(str(path.relative_to(project_root())))
+        frame = pd.read_parquet(path)
+        frame["e_m"] = frame["marginal_tech"].map(rates).astype(float)
+        frame.to_parquet(path)
+
+        by_year = frame.groupby(frame["delivery_date"].dt.year)["e_m"].mean()
+        numbers[zone] = (
+            f"mean e_m {frame['e_m'].mean():.2f}, missing {int(frame['e_m'].isna().sum())}, "
+            f"{by_year.index[0]}: {by_year.iloc[0]:.2f}, {by_year.index[-1]}: {by_year.iloc[-1]:.2f}"
+        )
+    return {"produced": produced, "numbers": numbers}
+
+
 SUBSTEPS = [
     Substep(
         name="residual_load",
@@ -210,5 +242,11 @@ SUBSTEPS = [
         title="Marginal (price-setting) technology per hour",
         commit="Add marginal technology per hour with tests",
         run=build_marginal_tech,
+    ),
+    Substep(
+        name="emission_intensity",
+        title="Emission intensity e_m of the marginal technology",
+        commit="Add emission intensity of the marginal technology",
+        run=build_emission_intensity,
     ),
 ]

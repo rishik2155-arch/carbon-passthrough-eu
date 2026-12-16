@@ -37,7 +37,8 @@
       "substeps": {
         "residual_load": "2026-12-14T09:09:57",
         "supply_stack": "2026-12-14T09:50:37",
-        "marginal_tech": "2026-12-14T10:31:41"
+        "marginal_tech": "2026-12-14T10:31:41",
+        "emission_intensity": "2026-12-16T21:47:04"
       }
     },
     "replicate": {
@@ -55,8 +56,8 @@
   },
   "last_finished": {
     "stage": "build",
-    "substep": "marginal_tech",
-    "at": 1797224501.793435,
-    "commit": "Add marginal technology per hour with tests"
+    "substep": "emission_intensity",
+    "at": 1797437824.094349,
+    "commit": "Add emission intensity of the marginal technology"
   }
 }
