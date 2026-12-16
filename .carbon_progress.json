@@ -39,7 +39,8 @@
         "residual_load": "2026-12-14T09:09:57",
         "supply_stack": "2026-12-14T09:50:37",
         "marginal_tech": "2026-12-14T10:31:41",
-        "emission_intensity": "2026-12-16T21:47:04"
+        "emission_intensity": "2026-12-16T21:47:04",
+        "fuel_cost": "2026-12-16T22:29:15"
       }
     },
     "replicate": {
@@ -56,9 +57,9 @@
     }
   },
   "last_finished": {
-    "stage": "download",
-    "substep": "eurusd",
-    "at": 1797440310.588221,
-    "commit": "Add ECB EUR/USD rate for coal prices"
+    "stage": "build",
+    "substep": "fuel_cost",
+    "at": 1797440355.047393,
+    "commit": "Add fuel and carbon cost per technology"
   }
 }

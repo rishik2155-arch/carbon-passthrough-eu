@@ -71,6 +71,13 @@ stack:
   # gas plants, and most of the fleet is combined cycle, so gas uses the CCGT values.
   plant_type: {lignite: lignite, hard_coal: hard_coal, gas: ccgt, oil: oil}
 
+# Turning quoted fuel prices into EUR per MWh of fuel (net energy, as used by heat_rate).
+fuel_prices:
+  coal_mwh_per_tonne: 6.978    # API2 standard: 6,000 kcal/kg net
+  gas_net_per_gross: 0.901     # TTF is quoted per gross MWh
+  # Lignite is burned next to the mine and has no market price. Assumed constant.
+  lignite_eur_per_mwh: 1.8
+
 # Data rules
 lags:
   eua_days: 1

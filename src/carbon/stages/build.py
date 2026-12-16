@@ -7,6 +7,7 @@ data/processed/build_<zone>.parquet again. The first step starts from the panel.
 import numpy as np
 import pandas as pd
 
+from carbon.stages.clean import lagged_daily
 from carbon.utils import Substep, path_from_config, project_root
 
 FORECAST_COLUMNS = ["solar_fc", "wind_onshore_fc", "wind_offshore_fc"]
@@ -133,6 +134,52 @@ def emission_rates(config: dict) -> dict:
     return rates
 
 
+def fuel_price_per_mwh(frame: pd.DataFrame, config: dict) -> pd.DataFrame:
+    """Fuel prices in EUR per MWh of fuel, for lignite, coal and gas.
+
+    Needs the columns coal_usd (USD/t), usd_per_eur and ttf (EUR per gross MWh),
+    all already lagged one day.
+    """
+    units = config["fuel_prices"]
+    prices = pd.DataFrame(index=frame.index)
+    prices["lignite"] = units["lignite_eur_per_mwh"]
+    prices["coal"] = frame["coal_usd"] / frame["usd_per_eur"] / units["coal_mwh_per_tonne"]
+    prices["gas"] = frame["ttf"] / units["gas_net_per_gross"]
+    return prices
+
+
+def add_technology_costs(frame: pd.DataFrame, config: dict) -> pd.DataFrame:
+    """Add fuel_<tech> and cost_<tech> (EUR per MWh of electricity) for each stack block.
+
+    fuel_<tech> = heat rate * fuel price
+    cost_<tech> = fuel_<tech> + emission rate * EUA price
+
+    Oil has no price series. It is marginal in almost no hours, so its cost stays missing.
+    """
+    frame = frame.copy()
+    prices = fuel_price_per_mwh(frame, config)
+    rates = emission_rates(config)
+    for tech, plant in config["stack"]["plant_type"].items():
+        values = config["technologies"][plant]
+        if values["fuel"] in prices:
+            fuel = values["heat_rate"] * prices[values["fuel"]]
+        else:
+            fuel = pd.Series(np.nan, index=frame.index)
+        frame[f"fuel_{tech}"] = fuel
+        frame[f"cost_{tech}"] = fuel + rates[tech] * frame["eua"]
+    return frame
+
+
+def fuel_cost_of_label(frame: pd.DataFrame, label: pd.Series, merit_order: list[str]) -> pd.Series:
+    """Fuel cost of the labelled technology in each hour; zero for inframarginal hours."""
+    cost = pd.Series(np.nan, index=frame.index)
+    cost[label == "inframarginal"] = 0.0
+    for tech in merit_order:
+        hours = label == tech
+        cost[hours] = frame.loc[hours, f"fuel_{tech}"]
+    return cost
+
+
 def build_path(config: dict, zone: str):
     return path_from_config(config, "processed") / f"build_{zone}.parquet"
 
@@ -224,6 +271,32 @@ def build_emission_intensity(config: dict, force: bool) -> dict:
     return {"produced": produced, "numbers": numbers}
 
 
+def build_fuel_cost(config: dict, force: bool) -> dict:
+    # Fuel and full running cost per technology, and the fuel cost of the marginal one.
+    merit_order = config["stack"]["merit_order"]
+    rate = pd.read_parquet(path_from_config(config, "raw") / "fx" / "eurusd.parquet")["usd_per_eur"]
+    numbers = {}
+    produced = []
+    for zone in config["countries"]:
+        path = build_path(config, zone)
+        produced.append(str(path.relative_to(project_root())))
+        frame = pd.read_parquet(path)
+        frame["usd_per_eur"] = lagged_daily(rate, frame["delivery_date"], config["lags"]["fuel_days"])
+        frame = add_technology_costs(frame, config)
+        frame["fuel_cost"] = fuel_cost_of_label(frame, frame["marginal_tech"], merit_order)
+        frame.to_parquet(path)
+        numbers[zone] = f"mean fuel cost of marginal technology {frame['fuel_cost'].mean():.1f} EUR/MWh"
+
+    # Fuel and carbon prices are the same in every zone, so one zone shows the costs.
+    year = frame["delivery_date"].dt.year
+    for tech in ["lignite", "hard_coal", "gas"]:
+        by_year = frame.groupby(year)[f"cost_{tech}"].mean()
+        numbers[f"{tech} cost with carbon"] = ", ".join(f"{y}: {v:.0f}" for y, v in by_year.items())
+    coal_dearer = (frame["cost_hard_coal"] > frame["cost_gas"]).groupby(year).mean() * 100
+    numbers["coal dearer than gas, % of hours"] = ", ".join(f"{y}: {v:.0f}" for y, v in coal_dearer.items())
+    return {"produced": produced, "numbers": numbers}
+
+
 SUBSTEPS = [
     Substep(
         name="residual_load",
@@ -248,5 +321,11 @@ SUBSTEPS = [
         title="Emission intensity e_m of the marginal technology",
         commit="Add emission intensity of the marginal technology",
         run=build_emission_intensity,
+    ),
+    Substep(
+        name="fuel_cost",
+        title="Fuel and carbon cost per technology",
+        commit="Add fuel and carbon cost per technology",
+        run=build_fuel_cost,
     ),
 ]
