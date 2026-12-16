@@ -340,6 +340,35 @@ def download_coal_api2(config: dict, force: bool) -> dict:
     return result
 
 
+def download_eurusd(config: dict, force: bool) -> dict:
+    # ECB euro reference rate (USD per EUR), needed to turn coal prices into EUR.
+    folder = path_from_config(config, "raw") / "fx"
+    csv_path = folder / "ecb_eurusd.csv"
+    if force and csv_path.exists():
+        csv_path.unlink()
+    # One month early, so the one-day lag has a value on day one.
+    start = (pd.Timestamp(config["period"]["start"]) - pd.DateOffset(months=1)).date()
+    end = config["period"]["end"]
+    url = f"{config['sources']['eurusd']}?startPeriod={start}&endPeriod={end}&format=csvdata"
+    fetch_file(url, csv_path)
+
+    raw = pd.read_csv(csv_path, parse_dates=["TIME_PERIOD"])
+    rates = raw.rename(columns={"TIME_PERIOD": "date", "OBS_VALUE": "usd_per_eur"})
+    rates = rates.set_index("date")[["usd_per_eur"]].dropna().sort_index()
+    out_file = folder / "eurusd.parquet"
+    rates.to_parquet(out_file)
+
+    rate = rates["usd_per_eur"]
+    return {
+        "produced": [str(out_file.relative_to(project_root()))],
+        "numbers": {
+            "days": f"{len(rate):,}",
+            "first / last": f"{rate.index.min().date()} / {rate.index.max().date()}",
+            "mean by year": ", ".join(f"{y}: {v:.3f}" for y, v in rate.groupby(rate.index.year).mean().items()),
+        },
+    }
+
+
 def download_policy_events(config: dict, force: bool) -> dict:
     # Event days with surprises to Jul 2024, plus our own dated list for Aug 2024 onward.
     raw_folder = path_from_config(config, "raw") / "kaenzig"
@@ -434,5 +463,11 @@ SUBSTEPS = [
         title="Carbon policy events and surprises (Kaenzig update, EU sources)",
         commit="Add carbon policy event list and surprise download",
         run=download_policy_events,
+    ),
+    Substep(
+        name="eurusd",
+        title="EUR/USD reference rate (ECB)",
+        commit="Add ECB EUR/USD rate for coal prices",
+        run=download_eurusd,
     ),
 ]

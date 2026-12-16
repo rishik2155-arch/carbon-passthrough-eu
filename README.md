@@ -31,6 +31,7 @@ Anchor papers:
 | EUA auction prices | EEX primary auction reports: yearly files from 2020, history zip for 2019 | Public download, cached locally, not committed |
 | TTF gas (`TTF=F`), API2 coal (`MTF=F`) | Yahoo Finance daily futures closes | Personal and research use only. Raw files stay out of git. |
 | Monthly coal prices (2026 bridge for API2) | World Bank Commodity Price Data (Pink Sheet) | CC BY 4.0 |
+| EUR/USD reference rate | ECB Data Portal | Free reuse with source named |
 | Carbon policy surprises to Jul 2024 | Bauer, Kaenzig and Rudebusch (2026) update of Kaenzig (2023) | CC BY 4.0, please cite both papers |
 | EU ETS policy events Aug 2024 to Nov 2026 | Our own list from European Commission, Parliament and Council pages, in `data/events/` | Committed. Dates marked `date_checked = no` come from press release links only. |
 

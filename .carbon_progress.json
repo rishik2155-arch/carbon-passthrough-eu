@@ -18,7 +18,8 @@
         "eua": "2026-12-12T00:34:52",
         "gas_ttf": "2026-12-12T00:35:18",
         "coal_api2": "2026-12-12T00:35:40",
-        "policy_events": "2026-12-12T00:36:11"
+        "policy_events": "2026-12-12T00:36:11",
+        "eurusd": "2026-12-16T22:28:30"
       }
     },
     "clean": {
@@ -55,9 +56,9 @@
     }
   },
   "last_finished": {
-    "stage": "build",
-    "substep": "emission_intensity",
-    "at": 1797437824.094349,
-    "commit": "Add emission intensity of the marginal technology"
+    "stage": "download",
+    "substep": "eurusd",
+    "at": 1797440310.588221,
+    "commit": "Add ECB EUR/USD rate for coal prices"
   }
 }
