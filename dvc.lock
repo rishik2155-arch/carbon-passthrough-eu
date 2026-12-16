@@ -9,8 +9,8 @@ stages:
       size: 10662
     - path: src/carbon/stages/download.py
       hash: md5
-      md5: 693b21cb9ad09b766f43313d6709b369
-      size: 17714
+      md5: 8309459b0bc6c4882378c22cdcd2d38d
+      size: 19770
     params:
       configs/config.yaml:
         countries:
@@ -55,27 +55,31 @@ stages:
           coal_api2: MTF=F
           coal_monthly: 
             https://thedocs.worldbank.org/en/doc/74e8be41ceb20fa0da750cda2f6b9e4e-0050012026/related/CMO-Historical-Data-Monthly.xlsx
+          eurusd: 
+            https://data-api.ecb.europa.eu/service/data/EXR/D.USD.EUR.SP00.A
+          eurpln: 
+            https://data-api.ecb.europa.eu/service/data/EXR/D.PLN.EUR.SP00.A
           policy_surprises: 
             https://raw.githubusercontent.com/dkaenzig/carbon-policy-surprises-update/main/carbon-policy-surprises.xlsx
           policy_events_recent: data/events/eu_ets_events_2024_2026.csv
     outs:
     - path: data/raw
       hash: md5
-      md5: 0c902b9463b85af7f9ad6cf2dca6c3ab.dir
-      size: 84641594
-      nfiles: 192
+      md5: 68403372a37bb0dcbcb5aac5fc39ea41.dir
+      size: 85566571
+      nfiles: 196
   clean:
     cmd: python -m carbon.repro clean --force
     deps:
     - path: data/raw
       hash: md5
-      md5: 0c902b9463b85af7f9ad6cf2dca6c3ab.dir
-      size: 84641594
-      nfiles: 192
+      md5: 68403372a37bb0dcbcb5aac5fc39ea41.dir
+      size: 85566571
+      nfiles: 196
     - path: src/carbon/stages/clean.py
       hash: md5
-      md5: 2aaf7c2ea246b3e64a82ec49ec7a0ddc
-      size: 23148
+      md5: f3b8f2d6100cac04c6b7200d671f7d32
+      size: 23989
     params:
       configs/config.yaml:
         countries:
@@ -105,19 +109,167 @@ stages:
         period:
           start: '2019-01-01'
           end: '2026-11-30'
+        pln_prices:
+          zone: PL
+          last_delivery_date: '2019-11-19'
         price_floor: -500
     outs:
     - path: data/interim
       hash: md5
-      md5: 1f2f9ac5e9c7f0b54a6bf96049d5f0c5.dir
-      size: 220596863
+      md5: f9ca04f012da1aa55feb243a843d58c5.dir
+      size: 220643833
       nfiles: 91
-    - path: data/processed
+    - path: data/processed/panel_DE_LU.parquet
       hash: md5
-      md5: bf432cffdbf87722951c4abca0a930f6.dir
-      size: 23662865
-      nfiles: 3
+      md5: 166bb5e0349d367908943f117ddd5593
+      size: 12617205
+    - path: data/processed/panel_ES.parquet
+      hash: md5
+      md5: 0ddba5cda331b074ca7969009f5928fe
+      size: 3927724
+    - path: data/processed/panel_PL.parquet
+      hash: md5
+      md5: 69c8749c78383c7d3391e8adc55f1c64
+      size: 7209634
     - path: output/tables/negative_price_share.csv
       hash: md5
       md5: 1dd67e99c8a265801b33fedb14695fc3
       size: 503
+  build:
+    cmd: python -m carbon.repro build --force
+    deps:
+    - path: data/processed/panel_DE_LU.parquet
+      hash: md5
+      md5: 166bb5e0349d367908943f117ddd5593
+      size: 12617205
+    - path: data/processed/panel_ES.parquet
+      hash: md5
+      md5: 0ddba5cda331b074ca7969009f5928fe
+      size: 3927724
+    - path: data/processed/panel_PL.parquet
+      hash: md5
+      md5: 69c8749c78383c7d3391e8adc55f1c64
+      size: 7209634
+    - path: data/raw/fx/eurusd.parquet
+      hash: md5
+      md5: c11019c5d6ae6d11e5c27ecc81ca3bca
+      size: 29874
+    - path: src/carbon/stages/build.py
+      hash: md5
+      md5: a5d4d5ae0c457fb41e58fbcfba56bc85
+      size: 21952
+    - path: src/carbon/stages/clean.py
+      hash: md5
+      md5: f3b8f2d6100cac04c6b7200d671f7d32
+      size: 23989
+    params:
+      configs/config.yaml:
+        congestion:
+          price_tolerance: 1
+          min_border_share: 0.5
+        countries:
+        - DE_LU
+        - ES
+        - PL
+        fuel_prices:
+          coal_mwh_per_tonne: 6.978
+          gas_net_per_gross: 0.901
+          lignite_eur_per_mwh: 1.8
+        lags:
+          eua_days: 1
+          fuel_days: 1
+        mef_check:
+          price_tolerance: 10
+          follow_hours: 3
+          min_load_range: 1000
+        neighbours:
+          DE_LU:
+          - FR
+          - NL
+          - AT
+          - PL
+          - CZ
+          - DK_1
+          ES:
+          - FR
+          - PT
+          PL:
+          - DE_LU
+          - CZ
+          - SK
+          - LT
+        stack:
+          window_days: 30
+          floor_quantile: 0.05
+          merit_order:
+          - lignite
+          - hard_coal
+          - gas
+          - oil
+          columns:
+            lignite:
+            - gen_fossil_brown_coal_lignite
+            hard_coal:
+            - gen_fossil_hard_coal
+            - gen_fossil_coal_derived_gas
+            gas:
+            - gen_fossil_gas
+            oil:
+            - gen_fossil_oil
+            - gen_fossil_oil_shale
+            - gen_fossil_peat
+          plant_type:
+            lignite: lignite
+            hard_coal: hard_coal
+            gas: ccgt
+            oil: oil
+        technologies:
+          lignite:
+            heat_rate: 2.7
+            fuel_emission_factor: 0.364
+            fuel: lignite
+          hard_coal:
+            heat_rate: 2.5
+            fuel_emission_factor: 0.341
+            fuel: coal
+          ccgt:
+            heat_rate: 1.85
+            fuel_emission_factor: 0.202
+            fuel: gas
+          ocgt:
+            heat_rate: 2.7
+            fuel_emission_factor: 0.202
+            fuel: gas
+          oil:
+            heat_rate: 2.9
+            fuel_emission_factor: 0.279
+            fuel: oil
+          nuclear:
+            heat_rate: 0.0
+            fuel_emission_factor: 0.0
+            fuel: none
+          renewable:
+            heat_rate: 0.0
+            fuel_emission_factor: 0.0
+            fuel: none
+          hydro:
+            heat_rate: 0.0
+            fuel_emission_factor: 0.0
+            fuel: none
+    outs:
+    - path: data/processed/build_DE_LU.parquet
+      hash: md5
+      md5: d4a8517aee33be3a9cc0139b5ec7ad89
+      size: 17440619
+    - path: data/processed/build_ES.parquet
+      hash: md5
+      md5: 3ea87d3bab7d86d1547a7cd9e59c89bb
+      size: 5828739
+    - path: data/processed/build_PL.parquet
+      hash: md5
+      md5: e6d68334cbec83fd452fa46b6e9c7032
+      size: 11815120
+    - path: output/tables/marginal_tech_shares.csv
+      hash: md5
+      md5: c9e6920ead851944eef74b0716a4fc39
+      size: 519

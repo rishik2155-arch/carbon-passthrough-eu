@@ -35,14 +35,15 @@
       }
     },
     "build": {
-      "status": "in_progress",
+      "status": "done",
       "substeps": {
         "residual_load": "2026-12-14T09:09:57",
         "supply_stack": "2026-12-14T09:50:37",
         "marginal_tech": "2026-12-14T10:31:41",
         "emission_intensity": "2026-12-16T21:47:04",
         "fuel_cost": "2026-12-16T22:29:15",
-        "mef_check": "2026-12-16T23:17:06"
+        "mef_check": "2026-12-16T23:17:06",
+        "congestion": "2026-12-16T23:53:15"
       }
     },
     "replicate": {
@@ -60,8 +61,8 @@
   },
   "last_finished": {
     "stage": "build",
-    "substep": "mef_check",
-    "at": 1797443226.299124,
-    "commit": "Add cost-based merit order and marginal technology checks"
+    "substep": "congestion",
+    "at": 1797445395.410577,
+    "commit": "Add congestion flag and the DVC build stage"
   }
 }

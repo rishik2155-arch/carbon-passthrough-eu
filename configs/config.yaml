@@ -77,6 +77,12 @@ mef_check:
   follow_hours: 3          # load following looks this many hours either side
   min_load_range: 1000     # MW; with a flatter residual load there is nothing to follow
 
+# A border is congested when the two prices differ by more than the tolerance.
+# An hour is congested when at least this share of the zone's borders is.
+congestion:
+  price_tolerance: 1       # EUR/MWh
+  min_border_share: 0.5
+
 # Turning quoted fuel prices into EUR per MWh of fuel (net energy, as used by heat_rate).
 fuel_prices:
   coal_mwh_per_tonne: 6.978    # API2 standard: 6,000 kcal/kg net

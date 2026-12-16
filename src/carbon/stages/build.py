@@ -241,6 +241,19 @@ def fuel_cost_of_label(frame: pd.DataFrame, label: pd.Series, merit_order: list[
     return cost
 
 
+def congestion(frame: pd.DataFrame, neighbours: list[str], tolerance: float, min_share: float) -> pd.DataFrame:
+    """Share of borders with a price difference above tolerance, and the congested flag.
+
+    Equal prices mean the border had room and both zones formed one market.
+    Borders without a neighbour price in an hour are left out of the share.
+    Returns congestion_share (0 to 1) and congested (1, 0 or missing).
+    """
+    gaps = pd.DataFrame({n: (frame["price"] - frame[f"price_{n}"]).abs() for n in neighbours})
+    share = (gaps > tolerance).where(gaps.notna()).astype(float).mean(axis=1)
+    congested = (share >= min_share).astype(float).where(share.notna())
+    return pd.DataFrame({"congestion_share": share, "congested": congested})
+
+
 def build_path(config: dict, zone: str):
     return path_from_config(config, "processed") / f"build_{zone}.parquet"
 
@@ -408,6 +421,28 @@ def build_mef_check(config: dict, force: bool) -> dict:
     return {"produced": produced, "numbers": numbers}
 
 
+def build_congestion(config: dict, force: bool) -> dict:
+    # Flag hours when the zone's price splits from its neighbours.
+    rule = config["congestion"]
+    numbers = {}
+    produced = []
+    for zone in config["countries"]:
+        path = build_path(config, zone)
+        produced.append(str(path.relative_to(project_root())))
+        frame = pd.read_parquet(path)
+        flags = congestion(frame, config["neighbours"][zone], rule["price_tolerance"], rule["min_border_share"])
+        frame[["congestion_share", "congested"]] = flags
+        frame.to_parquet(path)
+
+        by_year = frame.groupby(frame["delivery_date"].dt.year)["congested"].mean() * 100
+        numbers[zone] = (
+            f"congested {frame['congested'].mean() * 100:.0f}% of hours "
+            f"({by_year.index[0]}: {by_year.iloc[0]:.0f}%, {by_year.index[-1]}: {by_year.iloc[-1]:.0f}%), "
+            f"missing {int(frame['congested'].isna().sum())}"
+        )
+    return {"produced": produced, "numbers": numbers}
+
+
 SUBSTEPS = [
     Substep(
         name="residual_load",
@@ -444,5 +479,11 @@ SUBSTEPS = [
         title="Cost-based merit order, and checks on the marginal technology",
         commit="Add cost-based merit order and marginal technology checks",
         run=build_mef_check,
+    ),
+    Substep(
+        name="congestion",
+        title="Congestion flag from price differences with neighbours",
+        commit="Add congestion flag and the DVC build stage",
+        run=build_congestion,
     ),
 ]

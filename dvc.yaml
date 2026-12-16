@@ -33,7 +33,40 @@ stages:
     outs:
       - data/interim:
           cache: false
-      - data/processed:
+      - data/processed/panel_DE_LU.parquet:
+          cache: false
+      - data/processed/panel_ES.parquet:
+          cache: false
+      - data/processed/panel_PL.parquet:
           cache: false
       - output/tables/negative_price_share.csv:
+          cache: false
+
+  build:
+    cmd: python -m carbon.repro build --force
+    deps:
+      - data/processed/panel_DE_LU.parquet
+      - data/processed/panel_ES.parquet
+      - data/processed/panel_PL.parquet
+      - data/raw/fx/eurusd.parquet
+      - src/carbon/stages/build.py
+      - src/carbon/stages/clean.py
+    params:
+      - configs/config.yaml:
+          - countries
+          - neighbours
+          - technologies
+          - stack
+          - mef_check
+          - congestion
+          - fuel_prices
+          - lags
+    outs:
+      - data/processed/build_DE_LU.parquet:
+          cache: false
+      - data/processed/build_ES.parquet:
+          cache: false
+      - data/processed/build_PL.parquet:
+          cache: false
+      - output/tables/marginal_tech_shares.csv:
           cache: false
