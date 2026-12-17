@@ -47,8 +47,10 @@
       }
     },
     "replicate": {
-      "status": "pending",
-      "substeps": {}
+      "status": "in_progress",
+      "substeps": {
+        "ols_day_fe": "2026-12-17T21:10:08"
+      }
     },
     "extend": {
       "status": "pending",
@@ -60,9 +62,9 @@
     }
   },
   "last_finished": {
-    "stage": "build",
-    "substep": "congestion",
-    "at": 1797445395.410577,
-    "commit": "Add congestion flag and the DVC build stage"
+    "stage": "replicate",
+    "substep": "ols_day_fe",
+    "at": 1797522008.289321,
+    "commit": "Add OLS pass-through with day fixed effects"
   }
 }
