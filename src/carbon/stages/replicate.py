@@ -108,11 +108,22 @@ def replicate_ols_day_fe(config: dict, force: bool) -> dict:
     return save_ols_table(config, "ols_day_fe", ols_table(config, "day", ["local_hour"]))
 
 
+def replicate_ols_week_fe(config: dict, force: bool) -> dict:
+    # Compare hours within the same calendar week. Weekday dummies separate weekends from working days.
+    return save_ols_table(config, "ols_week_fe", ols_table(config, "week", ["local_hour", "weekday"]))
+
+
 SUBSTEPS = [
     Substep(
         name="ols_day_fe",
         title="OLS pass-through with day fixed effects",
         commit="Add OLS pass-through with day fixed effects",
         run=replicate_ols_day_fe,
+    ),
+    Substep(
+        name="ols_week_fe",
+        title="OLS pass-through with week fixed effects",
+        commit="Add OLS pass-through with week fixed effects",
+        run=replicate_ols_week_fe,
     ),
 ]
