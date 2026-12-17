@@ -52,3 +52,44 @@ Three things follow:
   next step.
 - **Extreme prices stay in.** The 2021 to 2022 crisis is part of the question and is
   split out later.
+
+## First results
+
+Beta with its standard error in brackets. Full tables: `output/tables/ols_day_fe.csv`
+and `output/tables/ols_week_fe.csv`.
+
+| Zone | Version | Day effects | Week effects |
+|---|---|---|---|
+| DE_LU | main | 0.51 (0.04) | 0.61 (0.06) |
+| DE_LU | fossil hours only | 0.06 (0.06) | 0.16 (0.12) |
+| DE_LU | price-checked label | 0.71 (0.02) | 0.82 (0.02) |
+| PL | main | 0.44 (0.03) | 0.46 (0.04) |
+| PL | fossil hours only | 0.38 (0.06) | 0.32 (0.11) |
+| PL | price-checked label | 0.77 (0.02) | 0.78 (0.03) |
+| ES | main | -0.06 (0.03) | -0.15 (0.05) |
+| ES | fossil hours only | -0.53 (0.07) | -0.49 (0.19) |
+| ES | price-checked label | 0.36 (0.02) | 0.43 (0.04) |
+
+Extra checks on the main version, done after seeing these results:
+
+| Zone | Fixed effects | Beta without fuel cost | Beta, no crisis | Fuel (phi), no crisis |
+|---|---|---|---|---|
+| DE_LU | day | -0.22 | 0.69 | 0.95 |
+| DE_LU | week | -0.32 | 0.71 | 1.00 |
+| PL | day | -0.03 | 0.65 | 1.04 |
+| PL | week | 0.02 | 0.65 | 1.11 |
+| ES | day | 0.00 | -0.14 | 0.52 |
+| ES | week | -0.05 | -0.22 | 0.65 |
+
+No crisis means leaving out 1 Aug 2021 to 31 Dec 2022, the dates fixed in the config.
+
+What we take from this:
+
+- **DE and PL:** beta is positive but below one in both versions. Without the crisis,
+  fuel cost passes through almost fully and beta is 0.65 to 0.71.
+- **DE leans on zero-carbon hours.** With fossil hours only, beta is close to zero.
+  This is the weakest point of the DE estimate.
+- **ES is not usable with OLS.** The label does not tell us when gas sets the price.
+- **Fuel cost matters, as expected.** Without it, beta is near zero or negative.
+- None of this is causal yet. The question for the instrument is whether beta moves
+  towards one when the label error and the reaction of output to price are removed.
