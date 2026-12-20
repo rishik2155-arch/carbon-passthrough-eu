@@ -52,7 +52,8 @@
         "ols_day_fe": "2026-12-17T21:10:08",
         "ols_week_fe": "2026-12-17T21:45:44",
         "tsls": "2026-12-20T13:32:22",
-        "first_stage": "2026-12-20T14:11:53"
+        "first_stage": "2026-12-20T14:11:53",
+        "newey_west": "2026-12-20T14:48:22"
       }
     },
     "extend": {
@@ -66,8 +67,8 @@
   },
   "last_finished": {
     "stage": "replicate",
-    "substep": "first_stage",
-    "at": 1797756113.698223,
-    "commit": "Add first-stage diagnostics for the 2SLS"
+    "substep": "newey_west",
+    "at": 1797758302.639153,
+    "commit": "Add Newey-West errors for the 2SLS"
   }
 }

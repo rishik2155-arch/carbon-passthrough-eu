@@ -283,6 +283,27 @@ def replicate_first_stage(config: dict, force: bool) -> dict:
     return save_table(config, "first_stage", table, numbers)
 
 
+def replicate_newey_west(config: dict, force: bool) -> dict:
+    # Same 2SLS, with Newey-West errors (168-hour window) next to the clustered ones.
+    clustered = pd.read_csv(path_from_config(config, "tables") / "tsls.csv")
+    hac = tsls_rows(config, cov="newey_west")
+    keys = ["zone", "version", "fixed_effects"]
+    table = clustered[keys + ["beta", "beta_se", "phi_se", "beta_over_phi_se"]].merge(
+        hac[keys + ["beta", "beta_se", "beta_low", "beta_high", "phi", "phi_se", "beta_over_phi", "beta_over_phi_se"]],
+        on=keys, suffixes=("_clustered", "_nw"),
+    )
+    if not (table["beta_clustered"] - table["beta_nw"]).abs().lt(1e-3).all():
+        raise SystemExit("Newey-West and clustered runs gave different coefficients")
+    table = table.drop(columns="beta_clustered").rename(columns={"beta_nw": "beta"})
+    numbers = {
+        f"{r.zone} {r.version} {r.fixed_effects}": (
+            f"beta {r.beta:.2f}, se clustered {r.beta_se_clustered:.2f}, Newey-West {r.beta_se_nw:.2f}"
+        )
+        for r in table.itertuples()
+    }
+    return save_table(config, "tsls_newey_west", table.round(4), numbers)
+
+
 SUBSTEPS = [
     Substep(
         name="ols_day_fe",
@@ -307,5 +328,11 @@ SUBSTEPS = [
         title="First stage: instrument strength and over-identification test",
         commit="Add first-stage diagnostics for the 2SLS",
         run=replicate_first_stage,
+    ),
+    Substep(
+        name="newey_west",
+        title="Newey-West errors for the 2SLS",
+        commit="Add Newey-West errors for the 2SLS",
+        run=replicate_newey_west,
     ),
 ]
