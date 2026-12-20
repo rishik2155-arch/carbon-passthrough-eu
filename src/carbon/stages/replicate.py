@@ -4,10 +4,13 @@ See docs/notes_regression.md for the model and the choices behind it.
 Each sub-step writes one table to output/tables/.
 """
 
+import numpy as np
 import pandas as pd
 import statsmodels.api as sm
+from linearmodels.iv import IV2SLS
+from scipy.linalg import qr
 
-from carbon.stages.build import build_path, emission_rates, fuel_cost_of_label
+from carbon.stages.build import build_path, emission_rates, fuel_cost_of_label, fuel_price_per_mwh
 from carbon.utils import Substep, path_from_config, project_root
 
 # Versions of the regression: name -> (label column, keep inframarginal hours).
@@ -113,6 +116,130 @@ def replicate_ols_week_fe(config: dict, force: bool) -> dict:
     return save_ols_table(config, "ols_week_fe", ols_table(config, "week", ["local_hour", "weekday"]))
 
 
+# Instrumented versions: name -> keep inframarginal hours.
+IV_VERSIONS = {"main": True, "fossil_hours_only": False}
+IV_DECILES = 10
+
+
+def add_instrument_inputs(sample: pd.DataFrame, frame: pd.DataFrame, config: dict) -> pd.DataFrame:
+    """Add residual load decile (within year), year and the day-ahead coal and gas prices."""
+    year = frame["delivery_date"].dt.year
+    decile = frame.groupby(year)["residual_load_fc"].transform(lambda s: pd.qcut(s, IV_DECILES, labels=False))
+    prices = fuel_price_per_mwh(frame, config)
+    extra = pd.DataFrame({"decile": decile, "year": year, "coal": prices["coal"], "gas": prices["gas"]})
+    return sample.join(extra).dropna(subset=["decile", "coal", "gas"])
+
+
+def demean(columns: pd.DataFrame, groups: pd.Series) -> pd.DataFrame:
+    """Subtract group means, then drop columns with nothing left (absorbed by the fixed effects)."""
+    within = columns - columns.groupby(groups).transform("mean")
+    keep = within.abs().max() > 1e-9
+    return within.loc[:, keep]
+
+
+def drop_collinear(columns: pd.DataFrame) -> pd.DataFrame:
+    """Keep a set of columns of full rank, dropping those the others already explain.
+
+    Needed for week fixed effects: weeks that span New Year make some year
+    dummies an exact mix of the others.
+    """
+    _, r, pivot = qr(columns.to_numpy(), mode="economic", pivoting=True)
+    diagonal = np.abs(np.diag(r))
+    rank = int((diagonal > diagonal.max() * 1e-10).sum())
+    return columns.iloc[:, sorted(pivot[:rank])]
+
+
+def iv_design(sample: pd.DataFrame, group: str, dummies: list[str]):
+    """Outcome, controls, endogenous variables and instruments, all within group.
+
+    Controls: the given dummies, year, and decile x year (scarcity and other direct
+    effects of residual load). Instruments: decile x EUA, decile x coal, decile x gas.
+    The lowest decile is the reference in both.
+    """
+    parts = [pd.get_dummies(sample[name], prefix=name, drop_first=True, dtype=float) for name in dummies]
+    parts.append(pd.get_dummies(sample["year"], prefix="year", drop_first=True, dtype=float))
+    decile_year = sample["decile"].astype(int).astype(str) + "_" + sample["year"].astype(str)
+    decile_year = pd.get_dummies(decile_year, prefix="dy", dtype=float)
+    parts.append(decile_year.loc[:, ~decile_year.columns.str.startswith("dy_0_")])
+    controls = pd.concat(parts, axis=1)
+
+    deciles = pd.get_dummies(sample["decile"].astype(int), prefix="d", dtype=float).iloc[:, 1:]
+    instruments = pd.concat(
+        [deciles.mul(sample[price], axis=0).add_suffix(f"_x_{price}") for price in ["eua", "coal", "gas"]], axis=1
+    )
+
+    groups = sample[group]
+    outcome = sample["price"] - sample.groupby(groups)["price"].transform("mean")
+    endogenous = demean(sample[["carbon_cost", "fuel_cost"]], groups)
+    return outcome, drop_collinear(demean(controls, groups)), endogenous, demean(instruments, groups)
+
+
+def fixed_effects_iv(sample: pd.DataFrame, group: str, dummies: list[str], cov: str = "clustered"):
+    """2SLS of price on carbon and fuel cost, instrumented, with fixed effects for group.
+
+    cov "clustered" clusters by group; cov "newey_west" uses a 168-hour Bartlett
+    window on the hourly series (the sample must be in time order).
+    """
+    outcome, controls, endogenous, instruments = iv_design(sample, group, dummies)
+    model = IV2SLS(outcome, controls, endogenous, instruments)
+    if cov == "clustered":
+        return model.fit(cov_type="clustered", clusters=pd.Series(pd.factorize(sample[group])[0], index=sample.index))
+    return model.fit(cov_type="kernel", kernel="bartlett", bandwidth=168)
+
+
+def carbon_to_fuel_ratio(result) -> tuple[float, float]:
+    """beta / phi with a delta-method standard error.
+
+    A wrong technology label scales both coefficients by about the same factor,
+    so the ratio is more robust than beta alone (see docs/notes_instrument.md).
+    """
+    beta, phi = result.params["carbon_cost"], result.params["fuel_cost"]
+    cov = result.cov.loc[["carbon_cost", "fuel_cost"], ["carbon_cost", "fuel_cost"]].to_numpy()
+    gradient = np.array([1 / phi, -beta / phi**2])
+    return float(beta / phi), float(np.sqrt(gradient @ cov @ gradient))
+
+
+def tsls_rows(config: dict, cov: str = "clustered") -> pd.DataFrame:
+    """2SLS estimates for every zone, version and fixed effects choice."""
+    rows = []
+    for zone in config["countries"]:
+        frame = pd.read_parquet(build_path(config, zone))
+        for version, keep_inframarginal in IV_VERSIONS.items():
+            sample = regression_sample(frame, config, "marginal_tech_cost", keep_inframarginal)
+            sample = add_instrument_inputs(sample, frame, config).sort_index()
+            for group, dummies in [("day", ["local_hour"]), ("week", ["local_hour", "weekday"])]:
+                result = fixed_effects_iv(sample, group, dummies, cov)
+                low, high = result.conf_int().loc["carbon_cost"]
+                ratio, ratio_se = carbon_to_fuel_ratio(result)
+                rows.append({
+                    "zone": zone, "version": version, "fixed_effects": group, "errors": cov,
+                    "beta": result.params["carbon_cost"], "beta_se": result.std_errors["carbon_cost"],
+                    "beta_low": low, "beta_high": high,
+                    "phi": result.params["fuel_cost"], "phi_se": result.std_errors["fuel_cost"],
+                    "beta_over_phi": ratio, "beta_over_phi_se": ratio_se,
+                    "hours": int(result.nobs),
+                })
+    return pd.DataFrame(rows).round(4)
+
+
+def save_table(config: dict, name: str, table: pd.DataFrame, numbers: dict) -> dict:
+    out_file = path_from_config(config, "tables") / f"{name}.csv"
+    out_file.parent.mkdir(parents=True, exist_ok=True)
+    table.to_csv(out_file, index=False)
+    return {"produced": [str(out_file.relative_to(project_root()))], "numbers": numbers}
+
+
+def replicate_tsls(config: dict, force: bool) -> dict:
+    # Residual load deciles times day-ahead prices instrument carbon and fuel cost.
+    table = tsls_rows(config)
+    numbers = {
+        f"{r.zone} {r.version} {r.fixed_effects}": f"beta {r.beta:.2f} ({r.beta_se:.2f}), fuel {r.phi:.2f} ({r.phi_se:.2f}), "
+                                                  f"ratio {r.beta_over_phi:.2f} ({r.beta_over_phi_se:.2f})"
+        for r in table.itertuples()
+    }
+    return save_table(config, "tsls", table, numbers)
+
+
 SUBSTEPS = [
     Substep(
         name="ols_day_fe",
@@ -125,5 +252,11 @@ SUBSTEPS = [
         title="OLS pass-through with week fixed effects",
         commit="Add OLS pass-through with week fixed effects",
         run=replicate_ols_week_fe,
+    ),
+    Substep(
+        name="tsls",
+        title="2SLS pass-through: residual load deciles times day-ahead prices",
+        commit="Add 2SLS pass-through with residual load instruments",
+        run=replicate_tsls,
     ),
 ]

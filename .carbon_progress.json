@@ -50,7 +50,8 @@
       "status": "in_progress",
       "substeps": {
         "ols_day_fe": "2026-12-17T21:10:08",
-        "ols_week_fe": "2026-12-17T21:45:44"
+        "ols_week_fe": "2026-12-17T21:45:44",
+        "tsls": "2026-12-20T13:32:22"
       }
     },
     "extend": {
@@ -64,8 +65,8 @@
   },
   "last_finished": {
     "stage": "replicate",
-    "substep": "ols_week_fe",
-    "at": 1797524144.602533,
-    "commit": "Add OLS pass-through with week fixed effects"
+    "substep": "tsls",
+    "at": 1797753742.735783,
+    "commit": "Add 2SLS pass-through with residual load instruments"
   }
 }
