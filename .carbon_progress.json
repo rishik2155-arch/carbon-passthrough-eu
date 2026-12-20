@@ -51,7 +51,8 @@
       "substeps": {
         "ols_day_fe": "2026-12-17T21:10:08",
         "ols_week_fe": "2026-12-17T21:45:44",
-        "tsls": "2026-12-20T13:32:22"
+        "tsls": "2026-12-20T13:32:22",
+        "first_stage": "2026-12-20T14:11:53"
       }
     },
     "extend": {
@@ -65,8 +66,8 @@
   },
   "last_finished": {
     "stage": "replicate",
-    "substep": "tsls",
-    "at": 1797753742.735783,
-    "commit": "Add 2SLS pass-through with residual load instruments"
+    "substep": "first_stage",
+    "at": 1797756113.698223,
+    "commit": "Add first-stage diagnostics for the 2SLS"
   }
 }

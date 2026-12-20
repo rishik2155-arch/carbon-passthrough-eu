@@ -1,0 +1,13 @@
+zone,version,fixed_effects,f_carbon,partial_r2_carbon,shea_r2_carbon,f_fuel,partial_r2_fuel,shea_r2_fuel,overid_stat,overid_df,overid_p,weak_carbon
+DE_LU,main,day,4.2635,0.012,0.0111,13.8417,0.1216,0.1128,346.997,25,0.0,True
+DE_LU,main,week,4.5831,0.0135,0.0113,37.4235,0.2203,0.1847,305.9141,25,0.0,True
+DE_LU,fossil_hours_only,day,5.2929,0.0141,0.0102,13.0799,0.1186,0.0864,425.6754,25,0.0,True
+DE_LU,fossil_hours_only,week,5.9657,0.0184,0.0122,37.4854,0.2111,0.1393,319.1153,25,0.0,True
+ES,main,day,2.4883,0.0057,0.0039,4.0111,0.0952,0.0659,597.4168,25,0.0,True
+ES,main,week,1.806,0.0058,0.0049,19.9697,0.2273,0.192,494.8198,25,0.0,True
+ES,fossil_hours_only,day,3.3851,0.0121,0.0085,2.4638,0.0335,0.0237,475.4818,25,0.0,True
+ES,fossil_hours_only,week,1.7347,0.0064,0.0071,13.1632,0.2449,0.2715,216.7639,25,0.0,True
+PL,main,day,2.3323,0.0052,0.0031,9.1377,0.036,0.0215,601.8237,25,0.0,True
+PL,main,week,2.0573,0.0108,0.0074,15.7138,0.0696,0.0478,659.4846,25,0.0,True
+PL,fossil_hours_only,day,6.6967,0.0108,0.0148,9.4294,0.0333,0.0459,593.1903,25,0.0,True
+PL,fossil_hours_only,week,6.6478,0.0219,0.0379,13.4893,0.0579,0.1001,609.9936,25,0.0,True

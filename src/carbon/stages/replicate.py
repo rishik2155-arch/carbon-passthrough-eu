@@ -199,27 +199,53 @@ def carbon_to_fuel_ratio(result) -> tuple[float, float]:
     return float(beta / phi), float(np.sqrt(gradient @ cov @ gradient))
 
 
-def tsls_rows(config: dict, cov: str = "clustered") -> pd.DataFrame:
-    """2SLS estimates for every zone, version and fixed effects choice."""
-    rows = []
+def iv_fits(config: dict, cov: str = "clustered"):
+    """Yield (zone, version, fixed effects, 2SLS result) for every combination."""
     for zone in config["countries"]:
         frame = pd.read_parquet(build_path(config, zone))
         for version, keep_inframarginal in IV_VERSIONS.items():
             sample = regression_sample(frame, config, "marginal_tech_cost", keep_inframarginal)
             sample = add_instrument_inputs(sample, frame, config).sort_index()
             for group, dummies in [("day", ["local_hour"]), ("week", ["local_hour", "weekday"])]:
-                result = fixed_effects_iv(sample, group, dummies, cov)
-                low, high = result.conf_int().loc["carbon_cost"]
-                ratio, ratio_se = carbon_to_fuel_ratio(result)
-                rows.append({
-                    "zone": zone, "version": version, "fixed_effects": group, "errors": cov,
-                    "beta": result.params["carbon_cost"], "beta_se": result.std_errors["carbon_cost"],
-                    "beta_low": low, "beta_high": high,
-                    "phi": result.params["fuel_cost"], "phi_se": result.std_errors["fuel_cost"],
-                    "beta_over_phi": ratio, "beta_over_phi_se": ratio_se,
-                    "hours": int(result.nobs),
-                })
+                yield zone, version, group, fixed_effects_iv(sample, group, dummies, cov)
+
+
+def tsls_rows(config: dict, cov: str = "clustered") -> pd.DataFrame:
+    """2SLS estimates for every zone, version and fixed effects choice."""
+    rows = []
+    for zone, version, group, result in iv_fits(config, cov):
+        low, high = result.conf_int().loc["carbon_cost"]
+        ratio, ratio_se = carbon_to_fuel_ratio(result)
+        rows.append({
+            "zone": zone, "version": version, "fixed_effects": group, "errors": cov,
+            "beta": result.params["carbon_cost"], "beta_se": result.std_errors["carbon_cost"],
+            "beta_low": low, "beta_high": high,
+            "phi": result.params["fuel_cost"], "phi_se": result.std_errors["fuel_cost"],
+            "beta_over_phi": ratio, "beta_over_phi_se": ratio_se,
+            "hours": int(result.nobs),
+        })
     return pd.DataFrame(rows).round(4)
+
+
+def first_stage_row(result) -> dict:
+    """Strength of the instruments for each endogenous variable, and the over-identification test.
+
+    f_* is the robust Wald statistic of the excluded instruments divided by their
+    number, comparable with the usual rule of thumb of 10. shea_r2_* is the partial
+    R2 that allows for the other endogenous variable.
+    """
+    diagnostics = result.first_stage.diagnostics
+    row = {}
+    for name, short in [("carbon_cost", "carbon"), ("fuel_cost", "fuel")]:
+        wald = diagnostics.loc[name, "f.stat"]
+        instruments = int(str(diagnostics.loc[name, "f.dist"]).split("(")[1].rstrip(")"))
+        row[f"f_{short}"] = wald / instruments
+        row[f"partial_r2_{short}"] = diagnostics.loc[name, "partial.rsquared"]
+        row[f"shea_r2_{short}"] = diagnostics.loc[name, "shea.rsquared"]
+    overid = result.wooldridge_overid
+    row.update({"overid_stat": overid.stat, "overid_df": overid.df, "overid_p": overid.pval})
+    row["weak_carbon"] = row["f_carbon"] < 10
+    return row
 
 
 def save_table(config: dict, name: str, table: pd.DataFrame, numbers: dict) -> dict:
@@ -240,6 +266,23 @@ def replicate_tsls(config: dict, force: bool) -> dict:
     return save_table(config, "tsls", table, numbers)
 
 
+def replicate_first_stage(config: dict, force: bool) -> dict:
+    # How well the instruments predict carbon and fuel cost, and whether they agree.
+    rows = [
+        {"zone": zone, "version": version, "fixed_effects": group} | first_stage_row(result)
+        for zone, version, group, result in iv_fits(config)
+    ]
+    table = pd.DataFrame(rows).round(4)
+    numbers = {
+        f"{r.zone} {r.version} {r.fixed_effects}": (
+            f"F carbon {r.f_carbon:.1f}, F fuel {r.f_fuel:.1f}, Shea R2 carbon {r.shea_r2_carbon:.3f}, "
+            f"over-id p {r.overid_p:.3f}"
+        )
+        for r in table.itertuples()
+    }
+    return save_table(config, "first_stage", table, numbers)
+
+
 SUBSTEPS = [
     Substep(
         name="ols_day_fe",
@@ -258,5 +301,11 @@ SUBSTEPS = [
         title="2SLS pass-through: residual load deciles times day-ahead prices",
         commit="Add 2SLS pass-through with residual load instruments",
         run=replicate_tsls,
+    ),
+    Substep(
+        name="first_stage",
+        title="First stage: instrument strength and over-identification test",
+        commit="Add first-stage diagnostics for the 2SLS",
+        run=replicate_first_stage,
     ),
 ]

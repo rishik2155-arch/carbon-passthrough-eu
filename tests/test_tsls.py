@@ -68,3 +68,14 @@ def test_drop_collinear_keeps_full_rank():
     kept = drop_collinear(frame)
     assert kept.shape[1] == 3
     assert np.linalg.matrix_rank(kept.to_numpy()) == 3
+
+
+def test_first_stage_finds_strong_instruments_in_made_up_market():
+    from carbon.stages.replicate import first_stage_row
+
+    row = first_stage_row(fixed_effects_iv(made_up_market(wrong_share=0.0), "day", ["local_hour"]))
+    assert row["f_carbon"] > 10 and row["f_fuel"] > 10
+    assert not row["weak_carbon"]
+    assert row["shea_r2_carbon"] > 0.5
+    # Valid instruments in the made-up market: the over-identification test does not reject.
+    assert row["overid_p"] > 0.01
